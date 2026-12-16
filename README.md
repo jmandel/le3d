@@ -1,6 +1,6 @@
 # Section Studies
 
-[Open the studio](https://jmandel.github.io/le3d/) · [Browse the atlas](https://jmandel.github.io/le3d/#atlas) · [Download the offline bundle](https://jmandel.github.io/le3d/exports/Section-Studies.zip) · [Download the DICOM collection](https://jmandel.github.io/le3d/exports/Section-Studies-DICOM.zip)
+[Open the studio](https://joshuamandel.com/le3d/) · [Browse the atlas](https://joshuamandel.com/le3d/#atlas) · [Download the offline bundle](https://joshuamandel.com/le3d/exports/Section-Studies.zip) · [Download the DICOM collection](https://joshuamandel.com/le3d/exports/Section-Studies-DICOM.zip)
 
 ![A folded sheet in three dimensions and its section](exports/Studio.png)
 
