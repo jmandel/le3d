@@ -497,3 +497,20 @@ body.big {
   overflow-x: auto;
   white-space: nowrap;
 }
+#sliders.rgb {
+  grid-template-columns: 1fr;
+}
+#sliders.rgb label:not(:last-child) {
+  display: none;
+}
+#screen.rgb div {
+  background: #000a;
+  border-radius: 3px;
+  padding: 2px 5px;
+}
+#screen.rgb div:empty {
+  display: none;
+}
+#tabs button {
+  padding-inline: 5px;
+}

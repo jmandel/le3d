@@ -1,4 +1,4 @@
-// Experimental RGB Secondary Capture. Every file is a single uncompressed frame.
+// Experimental RGB Secondary Capture. Single frames for the studio and true color volumes for the viewer.
 // The surrounding ZIP compresses the files for transport.
 import { zipSync } from "fflate";
 import { N, rgb, section, orientation, works, palettes } from "./forms";
@@ -37,7 +37,7 @@ function tag(id, vr, value) {
       : value;
   if (payload.length % 2)
     payload = concat(payload, Uint8Array.of(vr === "UI" ? 0 : 32));
-  const len = ["OB", "OW"].includes(vr)
+  const len = ["OB", "OW", "SQ"].includes(vr)
     ? concat(u16(0), u32(payload.length))
     : u16(payload.length);
   return concat(u16(id >>> 16), u16(id & 65535), bytes(vr), len, payload);
@@ -53,7 +53,22 @@ export function study() {
     time: now.slice(11, 19).replaceAll(":", ""),
   };
 }
-export function series(s, data, details = study()) {
+function sequence(id, ...items) {
+  return [
+    id,
+    "SQ",
+    concat(
+      ...items.map((entries) => {
+        const content = concat(...entries.map((e) => tag(...e)));
+        return concat(u16(0xfffe), u16(0xe000), u32(content.length), content);
+      })
+    ),
+  ];
+}
+export function colorVolume(s, data) {
+  return series({ ...s, axis: 2 }, data, study(), true);
+}
+export function series(s, data, details = study(), multi = false) {
   const { id, axis, pal, seed, density } = s;
   const { studyId, frameId, date, time } = details,
     seriesId = uid();
@@ -71,6 +86,7 @@ export function series(s, data, details = study()) {
     " / " +
     density;
   const files = {};
+  const stack = multi ? new Uint8Array(3 * N * N * N) : null;
   for (let i = 0; i < N; i++) {
     const labels = section(data, axis, i),
       pixels = new Uint8Array(3 * N * N);
@@ -79,6 +95,10 @@ export function series(s, data, details = study()) {
       pixels[3 * j] = col >> 16;
       pixels[3 * j + 1] = col >> 8;
       pixels[3 * j + 2] = col;
+    }
+    if (multi) {
+      stack.set(pixels, i * 3 * N * N);
+      if (i < N - 1) continue;
     }
     const instance = uid();
     let origin = [
@@ -140,6 +160,43 @@ export function series(s, data, details = study()) {
       [0x00282110, "CS", "00"],
       [0x7fe00010, "OB", pixels],
     ];
+    if (multi) {
+      const sop = sc + ".4";
+      const base = entries.filter(
+        ([id]) =>
+          ![
+            0x00080016, 0x00180050, 0x00180088, 0x00200013, 0x00200032,
+            0x00200037, 0x00280030, 0x7fe00010,
+          ].includes(id)
+      );
+      base.push(
+        [0x00200020, "CS", ""],
+        [0x00200060, "CS", ""],
+        [0x00080016, "UI", sop],
+        [0x00200013, "IS", "1"],
+        [0x00280008, "IS", String(N)],
+        [0x00280009, "AT", concat(u16(0x5200), u16(0x9230))],
+        sequence(0x52009229, [
+          sequence(0x00209116, [[0x00200037, "DS", orientation[2].join("\\")]]),
+          sequence(0x00289110, [
+            [0x00180050, "DS", "1"],
+            [0x00280030, "DS", "1\\1"],
+          ]),
+        ]),
+        sequence(
+          0x52009230,
+          ...Array.from({ length: N }, (_, z) => [
+            sequence(0x00209113, [[0x00200032, "DS", [0, 0, z].join("\\")]]),
+          ])
+        ),
+        [0x7fe00010, "OB", stack]
+      );
+      return part10(
+        sop,
+        instance,
+        base.sort((a, b) => a[0] - b[0])
+      );
+    }
     files[a + String(i + 1).padStart(4, "0") + ".dcm"] = part10(
       sc,
       instance,

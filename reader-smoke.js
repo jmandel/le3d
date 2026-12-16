@@ -66,6 +66,29 @@ try {
     () => document.querySelector("#bottomRight").textContent === "RGB"
   );
   assert.equal(await read("number"), "1 / 1");
+  await p.click("#tabs button:last-child");
+  await ready();
+  assert.equal(await read("series"), "XYZ");
+  const slice = () => p.$eval("#display", (e) => e.toDataURL());
+  const z = await slice();
+  await p.click("#series button:first-child");
+  const x = await slice();
+  assert(x !== z);
+  await p.click("#save");
+  await p.click("#body button:first-of-type");
+  const dcm = path + "/RGB-01.dcm";
+  for (let i = 0; i < 100 && !existsSync(dcm); i++) await Bun.sleep(100);
+  await upload(dcm);
+  await p.waitForFunction(
+    () => document.querySelector("#number").textContent === "97 / 192"
+  );
+  await p.$eval("#position", (e) => {
+    e.value = 148;
+    e.dispatchEvent(new Event("input"));
+  });
+  assert(z === (await slice()));
+  await p.click("#series button:first-child");
+  assert(x === (await slice()));
   assert.deepEqual(errors, []);
   console.log("ZIP and RGB import ok");
 } finally {

@@ -1,9 +1,11 @@
 import { decode, raster } from "./decode";
 import { zipSync, unzipSync } from "fflate";
-import { modalities } from "./imaging";
+import { colorSlice } from "./decode";
 const library = CATALOG,
   $ = (id) => document.getElementById(id);
+const modalities = Object.keys(library);
 const descriptions = {
+  RGB: "8 full-color cubes · Choose X, Y or Z to cut through the original artwork. Each file holds all 192 layers.",
   XR: "12 XR studies · Three angles per cube. Overlapping forms accumulate brightness.",
   MR: "12 MR studies · Switch between T1 and T2 at the same position in a 64-slice stack.",
   CT: "12 CT studies · Scroll through 96 density slices or narrow the window to see subtle changes.",
@@ -25,6 +27,8 @@ const canvas = $("display"),
   context = canvas.getContext("2d");
 const press = (b, state) => b.setAttribute("aria-pressed", String(state));
 const frames = () => study[series].frames;
+let cube;
+const lengthOfSeries = () => (cube ? cube.count : frames().length);
 const stop = () => {
   clearInterval(playing);
   playing = null;
@@ -50,6 +54,7 @@ function busy(text) {
   ])
     $(id).disabled = !!text;
   if (text) {
+    cube = null;
     frame = null;
     study = [];
     canvas.width = 1;
@@ -114,13 +119,15 @@ function reset() {
 }
 function display(n, fresh = false) {
   if (!study.length) return;
-  index = Math.min(frames().length - 1, Math.max(0, n));
-  frame = decode(frames()[index]);
+  index = Math.min(lengthOfSeries() - 1, Math.max(0, n));
+  frame = cube ? colorSlice(cube, series, index) : decode(frames()[index]);
+  $("sliders").classList.toggle("rgb", frame.rgb);
+  $("screen").classList.toggle("rgb", frame.rgb);
   canvas.width = frame.cols;
   canvas.height = frame.rows;
-  $("position").max = frames().length - 1;
+  $("position").max = lengthOfSeries() - 1;
   $("position").value = index;
-  $("number").textContent = index + 1 + " / " + frames().length;
+  $("number").textContent = index + 1 + " / " + lengthOfSeries();
   $("topLeft").textContent =
     (local ? "Local" : "Synthetic") +
     " · " +
@@ -128,12 +135,20 @@ function display(n, fresh = false) {
     "\n" +
     study[series].label;
   $("topRight").textContent = frame.cols + " × " + frame.rows;
-  $("bottomLeft").textContent = local
+  $("bottomLeft").textContent = cube
+    ? "XYZ"[series] + " plane"
+    : local
     ? ""
     : mod === "XR"
     ? active.turn + [0, 37, 90][index] + "°"
     : "XYZ"[active.axis] + " · " + frame.str("00180050") + " mm";
-  $("play").disabled = $("position").disabled = frames().length === 1;
+  $("play").disabled = $("position").disabled = lengthOfSeries() === 1;
+  if (fresh)
+    $("hint").textContent = frame.rgb
+      ? "Drag vertically to browse · Zoom in to pan"
+      : matchMedia("(pointer:coarse)").matches
+      ? "Swipe vertically to browse · Zoom in to pan"
+      : "Scroll to browse · Drag to adjust contrast · Shift-drag to pan";
   if (fresh) reset();
   else paint();
 }
@@ -141,19 +156,32 @@ function pickSeries(i, first = false) {
   stop();
   series = i;
   for (const [j, b] of [...$("series").children].entries()) press(b, i === j);
-  display(first ? (local ? 0 : active.depth) : index, true);
+  display(
+    first
+      ? local
+        ? cube
+          ? Math.floor(cube.count / 2)
+          : 0
+        : active.depth
+      : index,
+    true
+  );
 }
 function ready(items) {
   busy("");
   $("series").replaceChildren();
-  study = items;
-  for (const [j, s] of items.entries()) {
+  const source = decode(items[0].frames[0]);
+  cube = source.count > 1 ? source : null;
+  study = cube
+    ? ["X", "Y", "Z"].map((label) => ({ label, frames: items[0].frames }))
+    : items;
+  for (const [j, s] of study.entries()) {
     const b = document.createElement("button");
     b.textContent = s.label;
     b.onclick = () => pickSeries(j);
     $("series").append(b);
   }
-  pickSeries(local ? 0 : active.series, true);
+  pickSeries(local ? (cube ? 2 : 0) : active.series, true);
 }
 function load(m, i) {
   mod = m;
@@ -211,8 +239,9 @@ function load(m, i) {
   task.postMessage(active);
 }
 function route() {
-  const [, m, n] = location.hash.match(/^#(XR|MR|CT)-(0[1-9]|1[0-2])$/) || [];
-  load(m || "XR", m ? Number(n) - 1 : 0);
+  const [, m, n] =
+    location.hash.match(/^#(XR|MR|CT|RGB)-(0[1-9]|1[0-2])$/) || [];
+  load(m || "XR", library[m]?.[Number(n) - 1] ? Number(n) - 1 : 0);
 }
 window.onhashchange = route;
 for (const [i, b] of [...$("tabs").children].entries())
@@ -226,8 +255,8 @@ $("play").onclick = () => {
   $("play").textContent = "Ⅱ";
   $("play").setAttribute("aria-label", "Pause");
   playing = setInterval(
-    () => display((index + 1) % frames().length),
-    frames().length <= 3 ? 850 : 100
+    () => display((index + 1) % lengthOfSeries()),
+    lengthOfSeries() <= 3 ? 850 : 100
   );
 };
 $("invert").onclick = () => {
@@ -256,7 +285,7 @@ $("screen").onpointerdown = (e) => {
     level: +$("center").value,
     pan:
       e.shiftKey ||
-      frame.rgb ||
+      (frame.rgb && +$("zoom").value > 100) ||
       (e.pointerType === "touch" && +$("zoom").value > 100),
     index,
   };
@@ -270,7 +299,7 @@ $("screen").onpointermove = (e) => {
     dx = drag.dx + x / 190;
     dy = drag.dy + y / 190;
     offset();
-  } else if (e.pointerType === "touch") {
+  } else if (frame.rgb || e.pointerType === "touch") {
     stop();
     display(drag.index + Math.round(y / 6));
   } else {
@@ -314,6 +343,7 @@ $("tags").onclick = () => {
     "00080016": "SOP class UID",
     "00080018": "SOP instance UID",
     "00080060": "Modality",
+    "00280008": "Number of frames",
     "00081030": "Study description",
     "0008103e": "Series description",
     "00082111": "Derivation",
@@ -365,6 +395,26 @@ $("save").onclick = () => {
     };
     $("body").append(b);
   };
+  if (cube) {
+    add("Full RGB volume · " + cube.count + " frames · .dcm", () =>
+      download(frames()[0], title + ".dcm")
+    );
+    add("Compressed volume · ZIP", () =>
+      download(zipSync({ [title + ".dcm"]: frames()[0] }), title + ".zip")
+    );
+    if (!local) {
+      const link = document.createElement("a");
+      link.href = "./exports/Color-Cubes.zip";
+      link.download = "Color-Cubes.zip";
+      link.textContent = "Download all eight cubes · ZIP ↧";
+      $("body").append(link);
+    }
+    const note = document.createElement("p");
+    note.textContent =
+      "One Multi-frame True Color Secondary Capture file contains the whole cube. Frames run along Z. This viewer reconstructs X and Y. For the full collection, unzip first and open one cube at a time.";
+    $("body").append(note);
+    return;
+  }
   add("Current image · .dcm", () =>
     download(
       frames()[index],
@@ -391,7 +441,7 @@ $("save").onclick = () => {
     );
   };
   if (study.length > 1)
-    add("Current series · " + frames().length + " files", () =>
+    add("Current series · " + lengthOfSeries() + " files", () =>
       zip([study[series]])
     );
   add(
@@ -408,7 +458,7 @@ $("save").onclick = () => {
 $("guide").onclick = () => {
   popup("Inside the images");
   $("body").innerHTML =
-    "<p>Each study starts with a procedural cube from Section Studies. The five ink colors represent imaginary materials. These are synthetic artworks for testing, with no patient data or scanner measurements.</p><p><b>XR</b> adds up material along rays at three angles. Thicker paths appear brighter. These files use the computed radiography (CR) image format.</p><p><b>MR</b> assigns each material a proton density and relaxation times. The two spin-echo signal models emphasize different materials at the same positions.</p><p><b>CT</b> averages simulated density through 2 mm layers. Use the window to isolate a range of values.</p><p>The viewer decodes the same DICOM bytes it downloads. Open files accepts uncompressed little-endian single-frame grayscale and interleaved RGB DICOM, including ZIPs from the studio. Files stay in this tab. Use synthetic files only.</p>";
+    "<p>Each study starts with a procedural cube from Section Studies. The five ink colors represent imaginary materials. These are synthetic artworks for testing, with no patient data or scanner measurements.</p><p><b>RGB</b> preserves the original palette. The viewer reslices one multi-frame True Color Secondary Capture object along three axes.</p><p><b>XR</b> adds up material along rays at three angles. Thicker paths appear brighter. These files use the computed radiography (CR) image format.</p><p><b>MR</b> assigns each material a proton density and relaxation times. The two spin-echo signal models emphasize different materials at the same positions.</p><p><b>CT</b> averages simulated density through 2 mm layers. Use the window to isolate a range of values.</p><p>The viewer decodes the same DICOM bytes it downloads. Open files accepts uncompressed little-endian single-frame grayscale and interleaved RGB DICOM, as well as the RGB cubes and ZIPs from this site. Files stay in this tab. Use synthetic files only.</p>";
 };
 $("open").onclick = () => $("file").click();
 $("file").onchange = async (e) => {
@@ -422,8 +472,12 @@ $("file").onchange = async (e) => {
     if (used > 165000000)
       throw Error("Open up to 165 MB of uncompressed images at once.");
   }
+  let hasVolume = false;
   function add(bytes) {
     const f = decode(bytes);
+    if (hasVolume || (f.count > 1 && groups.size))
+      throw Error("Open one RGB volume at a time.");
+    hasVolume = f.count > 1;
     const key = f.str("0020000e") || "Series";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push({ bytes, n: +f.str("00200013") });

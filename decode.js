@@ -12,10 +12,19 @@ export function decode(bytes) {
   const photo = str("00280004"),
     rgb = photo === "RGB";
   const el = d.elements.x7fe00010;
+  const count = Number(str("00280008") || 1);
   if (
     !["1.2.840.10008.1.2.1", "1.2.840.10008.1.2"].includes(syntax) ||
     !el ||
-    +str("00280008") > 1 ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    (count > 1 &&
+      !(
+        rgb &&
+        count === rows &&
+        rows === cols &&
+        str("00080016") === "1.2.840.10008.5.1.4.1.1.7.4"
+      )) ||
     !(rows * cols > 0 && rows * cols <= 16777216) ||
     ![8, 16].includes(bits) ||
     stored > bits ||
@@ -27,14 +36,17 @@ export function decode(bytes) {
       : ["MONOCHROME1", "MONOCHROME2"].includes(photo))
   )
     throw Error(
-      "Choose single-frame, uncompressed little-endian grayscale or interleaved RGB DICOM files."
+      "Choose an uncompressed little-endian single frame or a cubic True Color Secondary Capture volume."
     );
   const length = rows * cols * (bits / 8) * (rgb ? 3 : 1);
-  if (el.length < length || el.dataOffset + length > bytes.length)
+  if (
+    el.length < length * count ||
+    el.dataOffset + length * count > bytes.length
+  )
     throw Error("Incomplete image data.");
   const pixels =
     bits === 8
-      ? bytes.subarray(el.dataOffset, el.dataOffset + length)
+      ? bytes.subarray(el.dataOffset, el.dataOffset + length * count)
       : new Uint16Array(
           bytes.buffer,
           bytes.byteOffset + el.dataOffset,
@@ -66,6 +78,7 @@ export function decode(bytes) {
     width = Math.max(2, hi - lo + 1);
   }
   return {
+    count,
     str,
     us,
     rows,
@@ -98,4 +111,24 @@ export function raster(frame, width, center, invert) {
     rgba[4 * i + 3] = 255;
   }
   return rgba;
+}
+
+// The stored planes run in +Z. Match the studio's X and Y viewing directions.
+export function colorSlice(cube, axis, k) {
+  const { pixels: src, count: n } = cube,
+    stride = n * n * 3;
+  if (axis === 2)
+    return { ...cube, pixels: src.subarray(k * stride, (k + 1) * stride) };
+  const pixels = new Uint8Array(stride);
+  let at = 0;
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const offset =
+        (n - 1 - y) * stride +
+        3 * (axis === 0 ? (n - 1 - x) * n + k : k * n + x);
+      pixels[at++] = src[offset];
+      pixels[at++] = src[offset + 1];
+      pixels[at++] = src[offset + 2];
+    }
+  return { ...cube, pixels };
 }

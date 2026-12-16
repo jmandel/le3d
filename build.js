@@ -30,7 +30,10 @@ writeFileSync(
 );
 const template = text("page.html");
 const viewer = await bundle("reader.js", {
-  CATALOG: text("editions.json"),
+  CATALOG: JSON.stringify({
+    ...JSON.parse(text("editions.json")),
+    RGB: JSON.parse(text("colors.json")),
+  }),
   SCAN_WORKER: JSON.stringify(await bundle("scan-worker.js")),
 });
 writeFileSync(

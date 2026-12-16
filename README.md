@@ -8,15 +8,16 @@ To run locally, open **index.html** directly in a modern browser. The studio wor
 
 ## Synthetic DICOM viewer
 
-Open **dicom.html** online or offline. Each of the 36 studies was selected from three variations of each drawing system for how it reads in that modality. The viewer generates Part 10 files locally and decodes them for display. There are no patient images. The simulated measurements are for artwork and software tests only.
+Open **dicom.html** online or offline. The collection includes 36 monochrome studies selected from three variations of each drawing system and eight original full-color cubes. The viewer generates Part 10 files locally and decodes them for display. There are no patient images. The simulated measurements are for artwork and software tests only.
 
+- [RGB](https://joshuamandel.com/le3d/dicom.html#RGB-01) preserves the original colors in one [Multi-frame True Color Secondary Capture](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.8.5.html) file per artwork. Each 192 × 192 × 192 volume stores Z slices with 1 mm simulated spacing. Choose X or Y to reconstruct another plane. Other viewers may offer only Z playback. [Download all eight cubes](https://joshuamandel.com/le3d/exports/Color-Cubes.zip), extract the ZIP and open one file at a time.
 - [XR](https://joshuamandel.com/le3d/dicom.html#XR-01) has 12 studies with three projections each. Strands brighten where they overlap. The DICOM modality is CR.
 - [MR](https://joshuamandel.com/le3d/dicom.html#MR-01) has 12 studies with paired T1 and T2 series. Each has 64 slices at 3 mm. Switching contrast keeps the same position.
 - [CT](https://joshuamandel.com/le3d/dicom.html#CT-01) has 12 studies with 96 slices at 2 mm. Narrow the window to separate similar densities.
 
 Scroll, swipe vertically, use the arrow keys or press play. Drag to change window and level. Shift-drag to pan after zooming. **Tags** shows metadata for the current image. **Download** saves the original image, series or study. Reopening a generated study from its URL recreates the same pixels with fresh DICOM identifiers.
 
-**Open files** reads local single-frame uncompressed little-endian grayscale or interleaved 8-bit RGB DICOM. Select multiple files or a ZIP of .dcm files up to 165 MB uncompressed. The viewer groups files by series and orders them by instance number. Files stay in your browser.
+**Open files** reads the RGB cubes individually and local single-frame uncompressed little-endian grayscale or interleaved 8-bit RGB DICOM. Select multiple files or a ZIP of .dcm files up to 165 MB uncompressed. The viewer groups files by series and orders them by instance number. Files stay in your browser.
 
 ## A short tour
 
@@ -53,6 +54,7 @@ bun test
 bun smoke.js
 bun reader-smoke.js
 bun scan-tests.js
+bun color-tests.js
 CPU=1 bun smoke.js
 bun collection.js
 bun match.js
@@ -64,3 +66,5 @@ The Python verification uses numpy and pydicom. It decodes every instance, check
 To regenerate the study index after editing the geometry, run `bun plates.js`, then `bun run build` and `bun preview.js`. The thumbnails and their chosen layer numbers are cached in plates.json. Open `index.html#atlas` to start at the board.
 
 Run `bun curate.js` with ImageMagick installed to rebuild the viewer thumbnails and opening slices from the choices in editions.js, then rebuild both HTML files. Set `DICOM_DIR` to an empty directory when running `bun scan-tests.js` to save all 2,724 generated instances.
+
+Run `bun color-picks.js` to rebuild colors.json with ImageMagick. The color test verifies every slice on all three axes against the original studio. Set `DICOM_DIR` to write the eight volumes to disk.
