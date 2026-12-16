@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { volume, design, section, works, N } from "./forms";
+import { volume, design, section, works, palettes, N } from "./forms";
 import { dicom } from "./dicom";
 import { unzipSync } from "fflate";
 test("X Y Z voxel mapping follows the exported image orientation", () => {
@@ -59,4 +59,40 @@ test("Continuous surface samples agree with the voxel labels", () => {
       signal.every((v, i) => Number.isFinite(v) && v >= 0 === !!labels[i])
     ).toBe(true);
   }
+});
+
+import { viewHash, parseView } from "./share";
+test("Share links preserve drawing, camera and slice but freeze motion", () => {
+  const frame = {
+    id: 5,
+    seed: 456,
+    density: 0.7,
+    pal: 4,
+    style: 2,
+    axis: 1,
+    mode: 0,
+    depth: 122,
+    show: true,
+    cut: true,
+    yaw: 1.231234561,
+    tilt: -0.35,
+    zoom: 1.5,
+  };
+  for (const large of [false, true]) {
+    expect(
+      parseView(viewHash({ ...frame, spin: true, play: true }, large))
+    ).toEqual({ ...frame, large });
+  }
+  for (const invalid of [
+    { depth: N },
+    { density: 20 },
+    { zoom: Infinity },
+    { id: -1 },
+    { pal: palettes.length },
+  ]) {
+    expect(
+      parseView(viewHash({ ...frame, ...invalid }, false))
+    ).toBeUndefined();
+  }
+  expect(parseView("#atlas")).toBeUndefined();
 });

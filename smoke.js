@@ -37,6 +37,12 @@ try {
     if (w === 390 && process.env.SNAPSHOTS)
       await p.screenshot({ path: "/tmp/phone.jpg", fullPage: true });
   }
+  await p.click("#share");
+  await p.waitForSelector("#save-png:enabled");
+  const link = await p.$eval(".link-line input", (el) => el.value);
+  assert.ok(link.startsWith("https://joshuamandel.com/le3d/#v1="));
+  assert.ok(await p.$eval("#snapshot", (el) => el.width === el.height * 2));
+  await p.click("#close");
   await p.click("#edit");
   await p.click("#remix");
   await p.waitForFunction(() => !document.querySelector("#download").disabled);
@@ -51,6 +57,10 @@ try {
   await p.click("#full");
   await p.keyboard.press("x");
   await p.keyboard.press("ArrowUp");
+  await p.click("#share-flat");
+  await p.waitForSelector("#save-png:enabled");
+  assert.ok(await p.$eval("#snapshot", (el) => el.width === el.height));
+  await p.click("#close");
   await p.keyboard.press("Escape");
   await p.click("#index");
   await p.click("#inside .plate:nth-child(7) button:nth-child(6)");

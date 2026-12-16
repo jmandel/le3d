@@ -6,6 +6,8 @@
 
 To run locally, open **index.html** directly in a modern browser. The studio works offline. Its self-contained HTML includes the drawing rules, 3D renderer, section viewer, gallery and DICOM writer. No archive, login or data service is required.
 
+**Share** captures the cube and its current section together. From the enlarged 2D view it captures just the slice, slab or projection. Copy the link, copy or save the PNG, or use your device’s share sheet where available. The link restores the drawing, seed, palette, density, camera, treatment, clipping and section settings with motion paused. Offline copies generate links to the hosted studio. The image travels separately from the link.
+
 ## Synthetic DICOM viewer
 
 Open **dicom.html** online or offline. The collection includes 36 monochrome studies selected from three variations of each drawing system and eight original full-color cubes. The viewer generates Part 10 files locally and decodes them for display. There are no patient images. The simulated measurements are for artwork and software tests only.

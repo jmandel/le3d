@@ -1,3 +1,4 @@
+import { parseView, shareView } from "./share";
 import { atlas } from "./atlas";
 import { works, design, volume, N, section, rgb, palettes, pad } from "./forms";
 import { studio, fallback } from "./scene";
@@ -5,6 +6,7 @@ import { dicom } from "./dicom";
 const $ = (id) => document.getElementById(id),
   all = (s) => [...document.querySelectorAll(s)];
 const paths = {
+  share: "M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2",
   grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   star: "M12 2l3 6.5 7 1-5 5 1 7-6-3.5-6 3.5 1-7-5-5 7-1Z",
   down: "M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5",
@@ -188,14 +190,21 @@ function build() {
   job?.terminate();
   loading = true;
   $("space").setAttribute("aria-busy", "true");
-  $("download").disabled = true;
+  $("share").disabled =
+    $("share-flat").disabled =
+    $("download").disabled =
+      true;
   const version = { ...s };
   function apply(result) {
     data = result;
     model = design(version.id, version.seed, version.density);
     paint();
     $("space").removeAttribute("aria-busy");
-    $("download").disabled = loading = false;
+    $("share").disabled =
+      $("share-flat").disabled =
+      $("download").disabled =
+      loading =
+        false;
     job?.terminate();
     job = null;
   }
@@ -534,8 +543,15 @@ $("download").onclick = () => {
     );
   }
 };
-choose(0);
-if (location.hash === "#atlas") $("index").click();
+$("share").onclick = $("share-flat").onclick = () => shareView(s, popup, save);
+function openLocation() {
+  const { id = 0, large = false, ...settings } = parseView(location.hash) ?? {};
+  choose(id, settings);
+  if (large !== document.body.classList.contains("large")) $("full").click();
+  if (location.hash === "#atlas") $("index").click();
+}
+openLocation();
+window.addEventListener("hashchange", openLocation);
 if (new URLSearchParams(location.search).has("render"))
   window.renderStudy = async (id, opts = {}) => {
     choose(id, opts);
