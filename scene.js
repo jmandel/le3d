@@ -1,7 +1,7 @@
 import { treatment } from "./treat";
 import * as T from "three";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
-import { N, rgb } from "./forms";
+import { N, rgb, volume } from "./forms";
 const V = (...p) => new T.Vector3(...p);
 export function studio(canvas) {
   const renderer = new T.WebGLRenderer({
@@ -10,7 +10,19 @@ export function studio(canvas) {
     antialias: true,
     preserveDrawingBuffer: true,
   });
-  renderer.setSize(1050, 1050, false);
+  // Keep enough samples for thin strokes on regular and high-DPI displays.
+  // Cap the multisampled buffer so fullscreen and zoom stay bounded.
+  let size = 0;
+  function resize() {
+    const side = Math.min(canvas.clientWidth, canvas.clientHeight);
+    const next = Math.min(
+      2048,
+      Math.max(1050, Math.ceil(side * Math.max(2, devicePixelRatio * 1.25)))
+    );
+    if (next === size) return;
+    size = next;
+    renderer.setSize(size, size, false);
+  }
   renderer.localClippingEnabled = true;
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-0.95, 0.95, 0.95, -0.95, 0.1, 12);
@@ -81,12 +93,21 @@ export function studio(canvas) {
         mat = new T.LineBasicMaterial({ vertexColors: true });
         body.add(new T.LineSegments(geo, mat));
       } else {
-        mat = new T.PointsMaterial({ vertexColors: true, size: 5 });
+        mat = new T.PointsMaterial({
+          vertexColors: true,
+          size: 5,
+          alphaToCoverage: true,
+        });
         mat.onBeforeCompile = (shader) => {
-          shader.fragmentShader = shader.fragmentShader.replace(
-            "void main() {",
-            "void main() { if (length(gl_PointCoord-vec2(.5))>.48) discard;"
-          );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              "void main() {",
+              "void main() { float radius = length(gl_PointCoord-vec2(.5)); float aa = fwidth(radius); if (radius > .5) discard;"
+            )
+            .replace(
+              "#include <opaque_fragment>",
+              "diffuseColor.a *= 1.0-smoothstep(.5-aa,.5,radius); gl_FragColor = vec4(outgoingLight, diffuseColor.a);"
+            );
         };
         body.add(new T.Points(geo, mat));
       }
@@ -97,24 +118,83 @@ export function studio(canvas) {
       side: T.DoubleSide,
     });
     if (recipe.field) {
-      // Interpolate the boundary of the same sampled solid used by the slice viewer.
-      let res = N / 2,
-        mc = new MarchingCubes(res, mat, false, true, 265000);
-      mc.isolation = 0.5;
-      for (let z = 0, i = 0; z < res; z++)
-        for (let y = 0; y < res; y++)
-          for (let x = 0; x < res; x++, i++) {
-            let c = data[2 * (x + N * (y + N * z))];
-            if (c) {
-              mc.field[i] = 1;
-              let col = colors[c - 1];
-              mc.palette.set([col.r * 2, col.g * 2, col.b * 2], i * 3);
-            }
+      // Sample the equation before thresholding. Keep whole layers aligned
+      // with the grid so a gap can't disappear between two sample planes.
+      const { layers, lumps } = recipe.field;
+      const res = layers
+        ? layers * Math.max(4, Math.floor(96 / layers))
+        : N / 2;
+      const mc = new MarchingCubes(
+        res,
+        mat,
+        false,
+        false,
+        lumps ? 96000 : layers ? 450000 : 360000
+      );
+      mc.isolation = 0;
+      if (lumps) {
+        // Only droplets of the same pigment fuse. Intersecting shells
+        // meet at their actual surfaces rather than a grid of color labels.
+        colors.forEach((color, i) => {
+          mc.reset();
+          volume(
+            {
+              shapes: [],
+              field: { lumps: lumps.filter((l) => l[4] === i + 1) },
+            },
+            res,
+            mc.field
+          );
+          mc.update();
+          const geometry = new T.BufferGeometry();
+          for (const attr of ["position", "normal"]) {
+            const src = mc.geometry.getAttribute(attr);
+            geometry.setAttribute(
+              attr,
+              new T.BufferAttribute(src.array.slice(0, mc.count * 3), 3)
+            );
           }
-      mc.update();
-      mc.scale.setScalar(0.5);
-      mc.position.setScalar(0.5 / N);
-      body.add(mc);
+          const tint = new Float32Array(mc.count * 3);
+          for (let k = 0; k < mc.count; k++) color.toArray(tint, 3 * k);
+          geometry.setAttribute("color", new T.BufferAttribute(tint, 3));
+          const shell = new T.Mesh(geometry, mat);
+          shell.scale.setScalar(0.5);
+          shell.position.setScalar(0.5 / res);
+          body.add(shell);
+        });
+        mc.geometry.dispose();
+      } else {
+        volume(recipe, res, mc.field);
+        mc.update();
+        mc.scale.setScalar(0.5);
+        mc.position.setScalar(0.5 / res);
+        // Paint horizontal bands in object space with a one-pixel transition.
+        // This keeps stripe boundaries crisp at any camera angle or zoom.
+        mat.vertexColors = false;
+        mat.onBeforeCompile = (shader) => {
+          shader.uniforms.inks = { value: colors };
+          shader.uniforms.bandCount = { value: layers || 10 };
+          shader.vertexShader =
+            "varying float level;\n" +
+            shader.vertexShader.replace(
+              "#include <begin_vertex>",
+              "#include <begin_vertex>\n level=(modelMatrix*vec4(position,1.)).z+.5;"
+            );
+          shader.fragmentShader =
+            "varying float level; uniform vec3 inks[5]; uniform float bandCount;\n" +
+            shader.fragmentShader.replace(
+              "#include <color_fragment>",
+              `
+            float h=level*bandCount;
+            float edge=floor(h+.5);
+            float aa=clamp(fwidth(h)*.5,.0001,.5);
+            int index=int(mod(edge,5.));
+            diffuseColor.rgb=mix(inks[(index+4)%5],inks[index],smoothstep(edge-aa,edge+aa,h));
+          `
+            );
+        };
+        body.add(mc);
+      }
       return;
     }
     let groups = [[], [], []];
@@ -145,6 +225,7 @@ export function studio(canvas) {
     });
   }
   function draw({ yaw, tilt, axis, depth, show, cut, zoom }) {
+    resize();
     camera.position
       .set(
         Math.cos(yaw) * Math.cos(tilt),
@@ -164,7 +245,7 @@ export function studio(canvas) {
       normal.multiplyScalar(-1),
       pane.position
     );
-    if (mat.isPointsMaterial) mat.size = 5 * zoom;
+    if (mat.isPointsMaterial) mat.size = (5 * zoom * size) / 1050;
     mat.clippingPlanes = cut ? [clip] : null;
     renderer.render(scene, camera);
   }
@@ -174,7 +255,10 @@ export function studio(canvas) {
 // Orthographic projection for browsers without WebGL. A depth buffer keeps the nearest voxel.
 export function fallback(canvas) {
   const c = canvas.getContext("2d");
-  canvas.width = canvas.height = 560;
+  const size = 1050;
+  canvas.width = canvas.height = size;
+  const img = c.createImageData(size, size),
+    zbuf = new Float32Array(size * size);
   let labels, colors, alt, method;
   return {
     model(_, data, pal, style, axis) {
@@ -188,15 +272,14 @@ export function fallback(canvas) {
         v = Math.sin(yaw),
         w = Math.cos(tilt),
         t = Math.sin(tilt),
-        scale = (560 / 1.9) * zoom;
+        scale = (size / 1.9) * zoom;
       const pt = ([x, y, z]) => [
-        280 + scale * (y * u - x * v),
-        280 - scale * (z * w - (x * u + y * v) * t),
+        size / 2 + scale * (y * u - x * v),
+        size / 2 - scale * (z * w - (x * u + y * v) * t),
       ];
-      const img = c.createImageData(560, 560),
-        zbuf = new Float32Array(560 * 560).fill(-2);
+
       if (alt) {
-        c.clearRect(0, 0, 560, 560);
+        c.clearRect(0, 0, size, size);
         for (let i = 0; i < alt.labels.length; i += method === 1 ? 2 : 1) {
           const pos = alt.positions.slice(i * 3, i * 3 + 3);
           if (cut && pos[axis] > (depth + 0.5) / N - 0.5) continue;
@@ -205,7 +288,7 @@ export function fallback(canvas) {
             "#" + colors[alt.labels[i]].toString(16).padStart(6, "0");
           c.beginPath();
           if (method === 2) {
-            c.arc(x, y, 1.4 * zoom, 0, Math.PI * 2);
+            c.arc(x, y, 2.5 * zoom, 0, Math.PI * 2);
             c.fill();
           } else {
             c.moveTo(x, y);
@@ -214,6 +297,10 @@ export function fallback(canvas) {
           }
         }
       } else {
+        img.data.fill(0);
+        zbuf.fill(-2);
+        const diameter = Math.ceil((scale / N) * 1.45),
+          radius = diameter / 2;
         for (let k = 0, idx = 0; k < N; k++)
           for (let j = 0; j < N; j++)
             for (let i = 0; i < N; i++, idx++) {
@@ -225,20 +312,25 @@ export function fallback(canvas) {
                 d = (x * u + y * v) * w + z * t,
                 rgb = colors[labels[idx] - 1];
               let shade = 0.86 + 0.2 * d;
-              for (let h = 0; h < 3; h++)
-                for (let l = 0; l < 3; l++) {
-                  let pos = (Math.floor(b) + h) * 560 + Math.floor(a) + l;
+              const x0 = Math.round(a - radius),
+                y0 = Math.round(b - radius);
+              for (
+                let py = Math.max(0, y0);
+                py < Math.min(size, y0 + diameter);
+                py++
+              )
+                for (
+                  let px = Math.max(0, x0);
+                  px < Math.min(size, x0 + diameter);
+                  px++
+                ) {
+                  const pos = py * size + px;
                   if (d <= zbuf[pos]) continue;
                   zbuf[pos] = d;
-                  img.data.set(
-                    [
-                      (rgb >> 16) * shade,
-                      ((rgb >> 8) & 255) * shade,
-                      (rgb & 255) * shade,
-                      255,
-                    ],
-                    pos * 4
-                  );
+                  img.data[4 * pos] = (rgb >> 16) * shade;
+                  img.data[4 * pos + 1] = ((rgb >> 8) & 255) * shade;
+                  img.data[4 * pos + 2] = (rgb & 255) * shade;
+                  img.data[4 * pos + 3] = 255;
                 }
             }
         c.putImageData(img, 0, 0);

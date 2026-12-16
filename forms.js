@@ -353,7 +353,9 @@ export function design(id, seed, density = 1) {
   return { shapes, field };
 }
 // Store one palette index per voxel. Zero means paper.
-export function volume({ shapes, field }, n = N) {
+// When building a surface, also keep the continuous value on either side
+// of the boundary. Slices and DICOM use only the original discrete labels.
+export function volume({ shapes, field }, n = N, signal = null) {
   const nn = n * n,
     out = new Uint8Array(n ** 3),
     axis = Float64Array.from({ length: n }, (_, i) => (i + 0.5) / n);
@@ -399,9 +401,10 @@ export function volume({ shapes, field }, n = N) {
   }
   if (!field) return out;
   const { lumps, freq, p, k, holes, layers } = field;
+  if (signal) signal.fill(-1);
   if (lumps) {
     let d = new Float32Array(n ** 3);
-    for (let col = 1; col <= 5; col++) {
+    for (const col of [...new Set(lumps.map((l) => l[4]))].sort()) {
       d.fill(0);
       for (let [a, b, c, r, label] of lumps) {
         if (label !== col) continue;
@@ -417,7 +420,10 @@ export function volume({ shapes, field }, n = N) {
             }
           }
       }
-      for (let i = 0; i < out.length; i++) if (d[i] > 0.422) out[i] = col;
+      for (let i = 0; i < out.length; i++) {
+        if (d[i] > 0.422) out[i] = col;
+        if (signal) signal[i] = Math.max(signal[i], d[i] - 0.422);
+      }
     }
   } else {
     const a = axis.map((x) => x * freq + p),
@@ -430,31 +436,40 @@ export function volume({ shapes, field }, n = N) {
       sz = w.map(sin),
       cz = w.map(cos);
     let edge = Math.floor(0.065 * n);
+    if (signal) signal.fill(freq ? -freq / (2 * n) : -0.5 / n);
     for (let z = edge; z < n - edge; z++)
       for (let y = edge; y < n - edge; y++)
         for (let x = edge; x < n - edge; x++) {
           let i = z * nn + y * n + x;
           if (freq) {
-            if (abs(sx[x] * cy[y] + sy[y] * cz[z] + sz[z] * cx[x]) < 0.26)
-              out[i] = 1 + (Math.floor(axis[z] * 10) % 5);
+            const value =
+              0.26 - abs(sx[x] * cy[y] + sy[y] * cz[z] + sz[z] * cx[x]);
+            if (signal) signal[i] = value;
+            if (value > 0) out[i] = 1 + (Math.floor(axis[z] * 10) % 5);
           } else {
             let a = axis[x],
               b = axis[y],
               c = axis[z],
               h = c * layers;
-            if (h % 1 < 0.22) continue;
+            if (!signal && h % 1 < 0.22) continue;
+            let margin = Math.min((h % 1) - 0.22, 1 - (h % 1)) / layers;
             let carved = false;
             for (let j = 0; j < holes.length; j++) {
               let hole = holes[j],
                 dir = hole[0];
-              if (
+              const distance2 =
                 ((dir === 0 ? b : a) - hole[1]) ** 2 +
-                  ((dir === 2 ? b : c) - hole[2]) ** 2 <
-                hole[3] ** 2
-              ) {
+                ((dir === 2 ? b : c) - hole[2]) ** 2;
+              if (signal)
+                margin = Math.min(margin, Math.sqrt(distance2) - hole[3]);
+              else if (distance2 < hole[3] ** 2) {
                 carved = true;
                 break;
               }
+            }
+            if (signal) {
+              signal[i] = margin;
+              carved = margin < 0;
             }
             if (!carved) out[i] = 1 + (Math.floor(h) % 5);
           }

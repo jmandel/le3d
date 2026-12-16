@@ -156,6 +156,19 @@ $("image").width = $("image").height = N;
 $("image").title = "Drag vertically or scroll to move through the volume";
 $("cube").title = "Drag to rotate · Scroll to zoom";
 $("depth").setAttribute("aria-valuetext", String(s.depth + 1));
+new ResizeObserver(draw).observe($("cube"));
+// A window can move between displays without changing its CSS dimensions.
+function watchScale() {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      watchScale();
+      draw();
+    },
+    { once: true }
+  );
+}
+watchScale();
 new ResizeObserver(() => {
   $("flat").style.setProperty(
     "--size",
@@ -285,12 +298,16 @@ function tab(id, prop) {
 tab("styles", "style");
 tab("axes", "axis");
 tab("modes", "mode");
+let lastSpin;
 function animate(t) {
+  const elapsed = lastSpin === undefined ? 0 : Math.min(50, t - lastSpin);
+  lastSpin =
+    s.spin && !loading && !$("dialog").open && !document.hidden ? t : undefined;
   animating = false;
   if (loading || $("dialog").open || document.hidden) {
     last = t;
   } else {
-    if (s.spin) s.yaw += 0.011;
+    if (s.spin) s.yaw += 0.00066 * elapsed;
     if (s.play && t - last >= 65) {
       s.depth = (s.depth + 1) % N;
       flat();
@@ -373,7 +390,10 @@ for (let id of ["cube", "image"]) {
   el.onpointerdown = (e) => {
     el.setPointerCapture(e.pointerId);
     drag = [e.clientX, e.clientY, s.yaw, s.tilt, s.depth];
-    if (id === "cube") s.spin = false;
+    if (id === "cube") {
+      s.spin = false;
+      lastSpin = undefined;
+    }
     sync();
   };
   el.onpointermove = (e) => {

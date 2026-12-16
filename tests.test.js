@@ -47,3 +47,16 @@ test("An export contains one Part 10 object per layer", () => {
   for (let file of Object.values(files))
     expect(new TextDecoder().decode(file.slice(128, 132))).toBe("DICM");
 });
+
+test("Continuous surface samples agree with the voxel labels", () => {
+  for (const id of [2, 5, 10]) {
+    const recipe = design(id, works[id][2]);
+    const n = 64,
+      signal = new Float32Array(n ** 3);
+    const labels = volume(recipe, n, signal);
+    expect(Buffer.compare(labels, volume(recipe, n))).toBe(0);
+    expect(
+      signal.every((v, i) => Number.isFinite(v) && v >= 0 === !!labels[i])
+    ).toBe(true);
+  }
+});
