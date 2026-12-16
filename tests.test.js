@@ -1,0 +1,49 @@
+import { test, expect } from "bun:test";
+import { volume, design, section, works, N } from "./forms";
+import { dicom } from "./dicom";
+import { unzipSync } from "fflate";
+test("X Y Z voxel mapping follows the exported image orientation", () => {
+  const n = 5,
+    data = Uint8Array.from({ length: n ** 3 }, (_, i) => i + 1);
+  for (let axis = 0; axis < 3; axis++)
+    for (let i = 0; i < n; i++) {
+      let slice = section(data, axis, i, 1, n);
+      for (let r = 0; r < n; r++)
+        for (let c = 0; c < n; c++) {
+          let [x, y, z] = [
+            [i, n - 1 - c, n - 1 - r],
+            [c, i, n - 1 - r],
+            [c, r, i],
+          ][axis];
+          expect(slice[r * n + c]).toBe(data[x + y * n + z * n * n]);
+        }
+    }
+});
+test("Projection stops at the nearest nonempty voxel. Slabs clip at the cube boundary", () => {
+  const data = new Uint8Array(125);
+  data[25] = 2;
+  data[75] = 4;
+  expect(section(data, 2, 0, 10, 5)[0]).toBe(4);
+  expect(section(data, 2, 0, 3, 5)[0]).toBe(2);
+  expect(section(data, 2, 2, 1, 5)[0]).toBe(0);
+});
+test("All drawings generate nonempty, deterministic volumes for sparse and dense variations", () => {
+  for (let i = 0; i < works.length; i++)
+    for (let density of [0.7, 1.35]) {
+      const d = design(i, works[i][2], density);
+      const data = volume(d, 72);
+      expect(data.some((v) => v > 0)).toBe(true);
+      expect(data.every((v) => v >= 0 && v <= 5)).toBe(true);
+      expect(
+        Buffer.compare(data, volume(design(i, works[i][2], density), 72))
+      ).toBe(0);
+    }
+});
+test("An export contains one Part 10 object per layer", () => {
+  const state = { id: 4, seed: 32, pal: 0, axis: 1, density: 1 };
+  const data = volume(design(state.id, state.seed));
+  const files = unzipSync(dicom(state, data));
+  expect(Object.keys(files)).toHaveLength(N);
+  for (let file of Object.values(files))
+    expect(new TextDecoder().decode(file.slice(128, 132))).toBe("DICM");
+});

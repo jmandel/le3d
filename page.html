@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Section Studies — A drawing in three dimensions</title>
+<style>/*STYLE*/</style></head><body>
+<header><div class="brand"><svg width="35" height="39" viewBox="0 0 36 40" aria-hidden="true"><path fill="#2046db" d="M18 0 36 10 18 20 0 10Z"/><path fill="#ef4624" d="M0 13 17 22.5V40L0 30Z"/><path d="M19 22.5 36 13V30L19 40Z"/></svg> Section Studies</div>
+<nav><button id="index" data-icon="grid">Index</button><button id="saved" data-icon="star">Saved <span id="count"></span></button><button id="download" data-icon="down" class="dark">Export</button></nav></header>
+<main>
+<div class="intro"><div><div class="eyebrow" id="number"></div><h1 id="name"></h1><p id="rule"></p></div>
+<div class="tools"><button id="heart" data-icon="star" aria-label="Save this variation"></button><button id="remix" data-icon="mix">New variation</button><button id="edit" data-icon="tune">Adjust</button></div></div>
+<div id="settings" hidden><label>Seed <input type="number" min="0" max="999999" id="seed"></label><label>Density <select id="density"><option value="0.7">Sparse</option><option value="1">Standard</option><option value="1.35">Dense</option></select></label><div id="swatches"></div><button id="reset">Original</button></div>
+<div class="pair">
+<section class="volume"><div class="bar"><div class="tabs" id="styles" aria-label="3D treatment"><button>Solid</button><button>Contours</button><button>Points</button></div><div><button id="plane" title="Show section plane" aria-pressed="true">Plane</button><button id="cut" aria-pressed="false">Cut away</button><button id="spin" data-icon="rotate" title="Auto rotate" aria-label="Auto rotate" aria-pressed="false"></button></div></div>
+<div class="stage" id="space"><canvas id="cube" aria-label="Rotate the 3D drawing by dragging" tabindex="0"></canvas>
+<button class="float" id="home" data-icon="home" aria-label="Reset camera" title="Reset camera"></button>
+<span class="corner" id="coords"></span></div>
+<div class="foot"><span>Drag to rotate</span><button id="minus" aria-label="Zoom out" data-icon="minus"></button><span id="scale"></span><button id="plus" aria-label="Zoom in" data-icon="plus"></button></div>
+</section>
+<section class="section" id="viewer"><div class="bar"><div class="tabs" id="modes"><button>Slice</button><button>Slab</button><button>Projection</button></div>
+<div><div class="tabs" id="axes"><button>X</button><button>Y</button><button>Z</button></div><button id="full" aria-label="Enlarge 2D view" title="Enlarge 2D view" data-icon="expand"></button></div></div>
+<div class="stage" id="flat"><canvas id="image" tabindex="0" aria-label="Section. Use arrow keys or scroll to change depth."></canvas><span id="tag"></span></div>
+<div class="foot"><button id="play" aria-label="Play slices" title="Play slices" data-icon="play"></button><input id="depth" type="range" min="0" max="191" aria-label="Slice number"><output id="position"></output><span id="projected" hidden>First surface along the selected axis</span></div></section>
+</div>
+<div id="stripbar"><strong>Studies</strong><div><button id="prev" aria-label="Previous study" data-icon="prev"></button><button id="next" aria-label="Next study" data-icon="next"></button></div></div><div id="strip"></div>
+<footer><span>Procedural drawings after Sol LeWitt</span><button id="help" data-icon="info">How to explore</button></footer>
+</main><dialog id="dialog"><div class="bar"><h2 id="dialogTitle"></h2><button data-icon="close" aria-label="Close" id="close"></button></div><div id="inside"></div></dialog>
+<div role="status" id="toast" hidden></div>
+<script>/*JS*/</script></body></html>

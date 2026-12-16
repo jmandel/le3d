@@ -1,0 +1,50 @@
+# Section Studies
+
+[Open the studio](https://jmandel.github.io/le3d/) · [Browse the atlas](https://jmandel.github.io/le3d/#atlas) · [Download the offline bundle](https://jmandel.github.io/le3d/exports/Section-Studies.zip) · [Download the DICOM collection](https://jmandel.github.io/le3d/exports/Section-Studies-DICOM.zip)
+
+![A folded sheet in three dimensions and its section](exports/Studio.png)
+
+To run locally, open **index.html** directly in a modern browser. The studio works offline. Its self-contained HTML includes the drawing rules, 3D renderer, section viewer, gallery and DICOM writer. No archive, login or data service is required.
+
+## A short tour
+
+Open **Index** for twelve original drawing systems inspired by Sol LeWitt’s use of rules, serial variation and open cubes. Each row compares a solid, contours, sampled points and three axis-aligned slabs. Click any image to open that view. **Adjust** changes the seed, density and palette. The star saves a variation and its current camera and section locally in the browser. Bookmarks depend on the browser profile and origin.
+
+- **01 Counterpoint** uses one family of parallel rods at each height. Compare the X slab with the Z projection. A full projection hides the order of the rods behind the first visible color.
+- **03 Soft union** uses overlapping fields of influence. Play through the Z slices and watch one island divide into several. Contours make the narrow connections easier to see.
+- **06 Interference** is a thickened gyroid. In a Y slab the color bands reveal the height of the surface. A Z slice turns the same structure into a flat two-color print.
+- **07 Chromatic rain** varies the radius of a lattice of dots. Play through the slab to follow the wave. A single slice can pass entirely between dots.
+- **10 Braided light** is a set of helices winding around other helices. Compare the Z slab with a side view.
+
+Drag the cube to orbit and use the wheel or plus and minus controls to zoom. The plane marks the center layer. Cut away removes the positive side of the chosen axis. The 3D treatment changes the rendering only. **Contours** traces occupied cells every seventh layer on the chosen axis. **Points** samples a regular lattice with four-voxel spacing. The solid uses smooth primitives for rods, dots and blocks and an interpolated half-resolution boundary for continuous fields. The software fallback draws sampled voxels.
+
+Drag vertically or scroll over the flat view to move between layers. Use the arrow keys for single steps, X/Y/Z for axes, and the expand control for a large section viewer. Escape returns to the two-panel view. Slice is one layer. Slab projects up to 15 layers centered at the chosen index. Projection looks through the whole cube. Both projections show the first occupied voxel seen from the positive end of the chosen axis. At the edges a slab is clipped to the cube.
+
+## Exports
+
+- **exports/Atlas.png** shows all 72 comparisons. The small labels identify the center of each slab, counting from 1.
+- **exports/Studio.png** shows the two linked views of Interference.
+- **exports/Interference-Y-100.dcm** is a single Y slice. In the studio select Interference, Y, Slice, 100.
+- **exports/Section-Studies-DICOM.zip** contains four studies, six series and 1,152 single-frame Part 10 files. Counterpoint uses X, Soft union uses Z, Interference uses X/Y/Z and Chromatic rain uses Z. The sample above is also in the ZIP. Import the extracted directory into a viewer that supports color Secondary Capture. Some viewers display each file separately.
+- **Export** in the studio saves the current cube or flat canvas as PNG, or all 192 individual slices along the chosen axis as a DICOM ZIP. Changing the camera, clipping plane, projection mode or drawing treatment leaves the underlying data intact. Color, density and seed affect the exported artwork.
+
+The DICOM files are synthetic art, with an invented subject and arbitrary 1 mm spacing for illustration. They use modality OT, RGB Secondary Capture, explicit VR little endian and interleaved unsigned 8-bit pixels. Each artwork has its own coordinate frame. The X series has column direction −Y and row direction −Z. Y uses +X and −Z. Z uses +X and +Y. All three stack in ascending axis order. Coordinates refer to sample centers. No medical images or patient data were used.
+
+## Rebuild and check
+
+The source directory is the project root. Bun builds the HTML locally. Three.js and fflate licenses are embedded in the result. Browser tests and preview generation also need Chromium on PATH or CHROME_PATH.
+
+```sh
+bun install --frozen-lockfile
+bun run build
+bun test
+bun smoke.js
+CPU=1 bun smoke.js
+bun collection.js
+bun match.js
+python verify.py
+```
+
+The Python verification uses numpy and pydicom. It decodes every instance, checks identifiers, positions and spacing, and compares three reconstructions of Interference. The browser comparison reads three slices per series and compares all RGB bytes to the DICOM export. Collection generation assigns new UIDs each time.
+
+To regenerate the study index after editing the geometry, run `bun plates.js`, then `bun run build` and `bun preview.js`. The thumbnails and their chosen layer numbers are cached in plates.json. Open `index.html#atlas` to start at the board.

@@ -1,0 +1,16 @@
+{
+  "name": "section-studies",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.js",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "three": "0.187.0",
+    "fflate": "0.8.4"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.2.0"
+  }
+}
