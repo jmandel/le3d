@@ -12,6 +12,8 @@ for (let i = 0; i < 12; i++)
         axis: mod === "XR" ? [2, 1, 0][k] : [2, 0, 1][k],
         mod,
       };
+      if (mod !== "XR" && [4, 6, 8, 10, 11].includes(i))
+        candidate.tilt = k === 1 ? [23, -32, 1.31] : [29, 19, 1.3];
       const s = specs(mod, o)[mod === "MR" && k === 1 ? 1 : 0];
       let best = -1,
         frame;

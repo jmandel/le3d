@@ -48,8 +48,8 @@ export function specs(mod, o) {
   }));
 }
 const atten = [0, 1, 0.52, 1.45, 0.36, 0.82];
-const ct = [-1000, 420, -140, 1130, 60, 720];
-const materials = [
+export const ct = [-1000, 420, -140, 1130, 60, 720];
+export const materials = [
   [0, 1, 1],
   [0.91, 420, 64],
   [1, 2100, 230],
@@ -119,30 +119,68 @@ function radiograph(data, o, idx) {
     );
   return px;
 }
+// Rotate the object in scanner space. The DICOM frame remains fixed.
+// Interpolate signal, since palette slot numbers have no scalar meaning.
+export function slab(o, data, step, index, signal) {
+  const [base, u, v, w] = basis(o.axis);
+  const a = new Float32Array(size);
+  const [pitch, yaw, scale] = o.tilt || [0, 0, 1];
+  const p = (pitch * Math.PI) / 180,
+    r = (yaw * Math.PI) / 180;
+  const cp = Math.cos(p),
+    sp = Math.sin(p),
+    cr = Math.cos(r),
+    sr = Math.sin(r);
+  const half = (N - 1) / 2;
+  function sample(x, y, z) {
+    if (!o.tilt) return signal[data[base + x * u + y * v + z * w]];
+    const i = (x - half) * scale,
+      j = (y - half) * scale,
+      k = (z - half) * scale;
+    const b = sp * j + cp * k;
+    const X = cr * i + sr * b + half,
+      Y = cp * j - sp * k + half,
+      Z = cr * b - sr * i + half;
+    if (X < 0 || Y < 0 || Z < 0 || X >= N - 1 || Y >= N - 1 || Z >= N - 1)
+      return signal[0];
+    const l = X | 0,
+      m = Y | 0,
+      n = Z | 0,
+      dx = X - l,
+      dy = Y - m,
+      dz = Z - n;
+    const q = base + l * u + m * v + n * w;
+    const mix = (q) => signal[data[q]] * (1 - dx) + signal[data[q + u]] * dx;
+    return (
+      ((1 - dy) * mix(q) + dy * mix(q + v)) * (1 - dz) +
+      ((1 - dy) * mix(q + w) + dy * mix(q + w + v)) * dz
+    );
+  }
+  for (let y = 0, i = 0; y < N; y++)
+    for (let x = 0; x < N; x++, i++) {
+      let sum = 0;
+      for (let d = 0; d < step; d++) sum += sample(x, y, index * step + d);
+      a[i] = sum / step;
+    }
+  return a;
+}
+export function mrSignals({ tr, te }) {
+  return materials.map(
+    ([m, t1, t2]) => 3850 * m * (1 - Math.exp(-tr / t1)) * Math.exp(-te / t2)
+  );
+}
 export function pixels(mod, o, data, spec, index) {
   if (mod === "XR") return radiograph(data, o, index);
   const mr = mod === "MR",
-    { step, tr, te } = spec;
-  const signal = mr
-    ? materials.map(
-        ([m, t1, t2]) =>
-          3850 * m * (1 - Math.exp(-tr / t1)) * Math.exp(-te / t2)
-      )
-    : ct;
-  const [base, u, v, w] = basis(o.axis);
-  const a = new Float32Array(size);
-  for (let y = 0, i = 0; y < N; y++) {
-    let q = base + w * index * step + y * v;
-    for (let x = 0; x < N; x++, q += u, i++) {
-      const value =
-        (signal[data[q]] +
-          signal[data[q + w]] +
-          (mr ? signal[data[q + 2 * w]] : 0)) /
-        step;
+    { step, te } = spec;
+  const a = slab(o, data, step, index, mr ? mrSignals(spec) : ct);
+  for (let y = 0, i = 0; y < N; y++)
+    for (let x = 0; x < N; x++, i++) {
+      const value = a[i];
       // A continuous low-frequency pattern varies the material inside large solids.
       // Keep the field registered across the paired MR contrasts.
       let pattern = 0;
-      if (data[q]) {
+      if (value > (mr ? 0 : ct[0])) {
         const t = index * step;
         pattern =
           Math.sin(x * 0.092 + Math.cos(y * 0.074 + t * 0.071) * 2) +
@@ -152,7 +190,6 @@ export function pixels(mod, o, data, spec, index) {
         ? value * (1 + pattern * (te > 50 ? 0.155 : -0.11))
         : 1024 + value + pattern * 92;
     }
-  }
   blur(a, N, mr ? 0.21 : 0.105);
   if (mr) blur(a, N, 0.105);
   const result = new Uint16Array(size),
@@ -239,6 +276,12 @@ export function makeStudy(o, session = study()) {
             o.density +
             ", " +
             group +
+            (o.tilt
+              ? " / object tilt " +
+                o.tilt.slice(0, 2).join(",") +
+                " deg, field scale " +
+                o.tilt[2]
+              : "") +
             ".",
         ],
         [0x00100010, "PN", "Phantom^SectionStudies"],

@@ -514,3 +514,45 @@ body.big {
 #tabs button {
   padding-inline: 5px;
 }
+.materials {
+  width: 100%;
+  font: 14px var(--mono);
+  border-collapse: collapse;
+}
+.materials th,
+.materials td {
+  padding: 7px 2px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.materials th:first-child {
+  text-align: left;
+}
+.materials i {
+  display: inline-block;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 3px;
+  border: 1px solid #0002;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+#body summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+#body details p {
+  margin: 10px 0;
+}
+@media (max-width: 430px) {
+  .materials {
+    font-size: 12px;
+  }
+  dialog {
+    padding: 14px;
+  }
+  .materials i {
+    margin-right: 3px;
+    width: 1em;
+  }
+}

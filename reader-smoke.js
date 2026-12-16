@@ -47,12 +47,18 @@ try {
     await p.click("#expand");
     console.log(mode, "ok");
   }
+  await p.click("#materials");
+  assert.equal(
+    await p.$$eval("#body > table.materials tbody tr", (els) => els.length),
+    5
+  );
+  await p.click("#close");
   const position = await read("number");
   await p.click("#series button:first-child");
   assert.equal(await read("number"), position);
   await p.click("#save");
   await p.click("#body button:last-of-type");
-  const zip = path + "/MR-01.zip";
+  const zip = path + "/MR-02.zip";
   for (let i = 0; i < 100 && !existsSync(zip); i++) await Bun.sleep(100);
   assert(existsSync(zip));
   const upload = async (file) => (await p.$("#file")).uploadFile(file);

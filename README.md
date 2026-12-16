@@ -12,8 +12,12 @@ Open **dicom.html** online or offline. The collection includes 36 monochrome stu
 
 - [RGB](https://joshuamandel.com/le3d/dicom.html#RGB-01) preserves the original colors in one [Multi-frame True Color Secondary Capture](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.8.5.html) file per artwork. Each 192 × 192 × 192 volume stores Z slices with 1 mm simulated spacing. Choose X or Y to reconstruct another plane. Other viewers may offer only Z playback. [Download all eight cubes](https://joshuamandel.com/le3d/exports/Color-Cubes.zip), extract the ZIP and open one file at a time.
 - [XR](https://joshuamandel.com/le3d/dicom.html#XR-01) has 12 studies with three projections each. Strands brighten where they overlap. The DICOM modality is CR.
-- [MR](https://joshuamandel.com/le3d/dicom.html#MR-01) has 12 studies with paired T1 and T2 series. Each has 64 slices at 3 mm. Switching contrast keeps the same position.
-- [CT](https://joshuamandel.com/le3d/dicom.html#CT-01) has 12 studies with 96 slices at 2 mm. Narrow the window to separate similar densities.
+- [MR](https://joshuamandel.com/le3d/dicom.html#MR-02) has 12 studies with paired T1 and T2 series. Each has 64 slices at 3 mm. Switching contrast keeps the same position.
+- [CT](https://joshuamandel.com/le3d/dicom.html#CT-05) has 12 studies with 96 slices at 2 mm. Narrow the window to separate similar densities.
+
+Choose **Materials** in CT or MR to compare the original ink slots with their simulated signals. Each slot has fixed CT attenuation, relative proton density and T1 and T2 relaxation times. A palette change only affects the visible ink. CT averages two layers and MR averages three. Signal is interpolated before texture, noise and blur.
+
+Six CT and five MR studies tilt the object inside the scan volume so parallel planes cut across its repeated structures. The DICOM grid stays fixed. Run `bun continuity.js` to compare neighboring noiseless slabs over the middle 70% of each tilted series with the original axis-aligned version. It checks for fewer or equal identical pairs and a lower ratio of peak change to average change.
 
 Scroll, swipe vertically, use the arrow keys or press play. Drag to change window and level. Shift-drag to pan after zooming. **Tags** shows metadata for the current image. **Download** saves the original image, series or study. Reopening a generated study from its URL recreates the same pixels with fresh DICOM identifiers.
 

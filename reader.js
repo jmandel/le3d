@@ -1,6 +1,8 @@
 import { decode, raster } from "./decode";
 import { zipSync, unzipSync } from "fflate";
 import { colorSlice } from "./decode";
+import { works, palettes } from "./forms";
+import { ct, materials, mrSignals, specs, gray } from "./imaging";
 const library = CATALOG,
   $ = (id) => document.getElementById(id);
 const modalities = Object.keys(library);
@@ -141,7 +143,11 @@ function display(n, fresh = false) {
     ? ""
     : mod === "XR"
     ? active.turn + [0, 37, 90][index] + "°"
-    : "XYZ"[active.axis] + " · " + frame.str("00180050") + " mm";
+    : (active.tilt ? "Tilted · " : "") +
+      "XYZ"[active.axis] +
+      " · " +
+      frame.str("00180050") +
+      " mm";
   $("play").disabled = $("position").disabled = lengthOfSeries() === 1;
   if (fresh)
     $("hint").textContent = frame.rgb
@@ -183,7 +189,9 @@ function ready(items) {
   }
   pickSeries(local ? (cube ? 2 : 0) : active.series, true);
 }
+const featured = { CT: [4, 6, 5, 2], MR: [1, 0, 6, 2] };
 function load(m, i) {
+  $("materials").hidden = !featured[m];
   mod = m;
   active = library[m][i];
   local = false;
@@ -198,7 +206,13 @@ function load(m, i) {
   if (list.dataset.m !== m) {
     list.replaceChildren();
     list.dataset.m = m;
-    library[m].forEach((item, j) => {
+    const first = featured[m] || [];
+    const order = [
+      ...first,
+      ...library[m].map((_, j) => j).filter((j) => !first.includes(j)),
+    ];
+    for (const j of order) {
+      const item = library[m][j];
       const b = document.createElement("button"),
         img = new Image(),
         name = document.createElement("span");
@@ -207,12 +221,13 @@ function load(m, i) {
       name.textContent = item.name;
       b.append(img, name);
       b.onclick = () => load(m, j);
+      b.dataset.index = j;
       list.append(b);
-    });
+    }
   }
-  for (const [j, b] of [...list.children].entries()) press(b, j === i);
-  const target = list.children[i];
-  if (i === 0) {
+  for (const b of list.children) press(b, +b.dataset.index === i);
+  const target = list.querySelector('[aria-pressed="true"]');
+  if (target === list.firstChild) {
     list.scrollTop = list.scrollLeft = 0;
   } else {
     const rect = target.getBoundingClientRect(),
@@ -245,7 +260,7 @@ function route() {
 }
 window.onhashchange = route;
 for (const [i, b] of [...$("tabs").children].entries())
-  b.onclick = () => load(modalities[i], 0);
+  b.onclick = () => load(modalities[i], featured[modalities[i]]?.[0] ?? 0);
 $("position").oninput = (e) => {
   stop();
   display(+e.target.value);
@@ -455,6 +470,81 @@ $("save").onclick = () => {
     "Downloads preserve original pixel values and metadata. Window, level, zoom and inversion only change this display.";
   $("body").append(note);
 };
+// Show the palette of this artwork and the same signal model used for its pixels.
+$("materials").onclick = () => {
+  popup("From color to signal");
+  const pal = palettes[works[active.id][3]];
+  const [a, b] = specs("MR", active),
+    t1 = mrSignals(a),
+    t2 = mrSignals(b);
+  const text = document.createElement("p");
+  text.textContent =
+    active.name +
+    " uses the " +
+    pal[0] +
+    " palette. Each ink slot represents one fictional material. Changing the ink’s hue leaves its scan values unchanged.";
+  const grid = document.createElement("table");
+  grid.className = "materials";
+  grid.innerHTML =
+    "<thead><tr><th>Ink</th><th>CT · HU</th><th>T1</th><th>T2</th></tr></thead>";
+  const rows = document.createElement("tbody");
+  const swatch = (color) => '<i style="background:' + color + '"></i>';
+  const cell = (n, level, width) => {
+    const v = gray(n, width, level);
+    return (
+      "<td>" +
+      swatch("rgb(" + v + "," + v + "," + v + ")") +
+      Math.round(n) +
+      "</td>"
+    );
+  };
+  for (let i = 1; i <= 5; i++) {
+    const row = document.createElement("tr");
+    row.innerHTML =
+      "<th>" +
+      swatch("#" + pal[i]) +
+      i +
+      "</th>" +
+      cell(ct[i], 115, 2250) +
+      cell(t1[i], a.level, a.window) +
+      cell(t2[i], b.level, b.window);
+    rows.append(row);
+  }
+  grid.append(rows);
+  const note = document.createElement("p");
+  note.textContent =
+    "CT uses simulated Hounsfield units. T1 and T2 show relative MR signal for the same five materials. Swatches use the default windows. Empty space starts at −1000 HU and zero MR signal.";
+  const details = document.createElement("details");
+  details.innerHTML =
+    "<summary>How the values are calculated</summary><p>MR signal = 3850 × proton density × (1 − exp(−TR/T1)) × exp(−TE/T2). TR and TE are " +
+    a.tr +
+    " and " +
+    a.te +
+    " ms for T1 weighting, " +
+    b.tr +
+    " and " +
+    b.te +
+    ' ms for T2 weighting.</p><table class="materials"><tr><th>Ink</th><th>Density</th><th>T1 ms</th><th>T2 ms</th></tr>' +
+    materials
+      .slice(1)
+      .map(
+        ([d, x, y], i) =>
+          "<tr><th>" +
+          swatch("#" + pal[i + 1]) +
+          (i + 1) +
+          "</th><td>" +
+          d +
+          "</td><td>" +
+          x +
+          "</td><td>" +
+          y +
+          "</td></tr>"
+      )
+      .join("") +
+    "</table><p>Each slice averages two layers for CT or three for MR. Texture, blur and noise vary the final pixels. MR also simulates uneven coil sensitivity.</p>";
+  $("body").append(text, grid, note, details);
+};
+
 $("guide").onclick = () => {
   popup("Inside the images");
   $("body").innerHTML =
@@ -511,6 +601,7 @@ $("file").onchange = async (e) => {
     $("description").textContent =
       "Files opened locally. Choose a thumbnail to return to the collection.";
     history.replaceState(null, "", "#");
+    $("materials").hidden = true;
     local = true;
     title = "Local";
     $("kicker").textContent = "Local files";
