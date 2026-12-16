@@ -510,7 +510,7 @@ $("download").onclick = () => {
   if (location.protocol === "https:") {
     $("inside").insertAdjacentHTML(
       "beforeend",
-      '<p><a href="./exports/Section-Studies-DICOM.zip" download>Sample DICOM collection</a> · <a href="./exports/Section-Studies.zip" download>Offline studio and source</a></p>'
+      '<p><a href="./exports/Section-Studies-DICOM.zip" download>RGB sample collection</a> · <a href="./dicom.html">XR, MR and CT viewer →</a> · <a href="./exports/Section-Studies.zip" download>Offline studio and source</a></p>'
     );
   }
 };

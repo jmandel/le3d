@@ -28,3 +28,25 @@ writeFileSync(
     .replace("/*JS*/", () => js.replaceAll("</script", "<\\/script"))
     .replace("</body>", () => "<!--\n" + license + "\n--></body>")
 );
+const template = text("page.html");
+const viewer = await bundle("reader.js", {
+  CATALOG: text("editions.json"),
+  SCAN_WORKER: JSON.stringify(await bundle("scan-worker.js")),
+});
+writeFileSync(
+  "dicom.html",
+  text("reader.html")
+    .replace("ICON", () => template.match(/<link rel="icon".*?>/)[0])
+    .replace("LOGO", () => template.match(/<svg .*?<\/svg>/)[0])
+    .replace("/*STYLE*/", () => text("reader.css"))
+    .replace("/*JS*/", () => viewer.replaceAll("</script", "<\\/script"))
+    .replace(
+      "</body>",
+      () =>
+        "<!--\n" +
+        text("node_modules/dicom-parser/LICENSE") +
+        "\n" +
+        text("node_modules/fflate/LICENSE") +
+        "\n--></body>"
+    )
+);

@@ -7,8 +7,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "three": "0.187.0",
-    "fflate": "0.8.4"
+    "dicom-parser": "^1.8.21",
+    "fflate": "0.8.4",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "puppeteer-core": "^26.2.0"

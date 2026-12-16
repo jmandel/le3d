@@ -1,5 +1,6 @@
 const paths = new Set([
   "/index.html",
+  "/dicom.html",
   "/exports/Atlas.png",
   "/exports/Studio.png",
   "/exports/Section-Studies-DICOM.zip",

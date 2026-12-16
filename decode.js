@@ -1,0 +1,101 @@
+import dicomParser from "dicom-parser";
+export function decode(bytes) {
+  const d = dicomParser.parseDicom(bytes);
+  const str = (id) => d.string("x" + id) || "";
+  const us = (id) => d.uint16("x" + id);
+  const syntax = str("00020010");
+  const rows = us("00280010"),
+    cols = us("00280011"),
+    bits = us("00280100"),
+    stored = us("00280101"),
+    signed = us("00280103");
+  const photo = str("00280004"),
+    rgb = photo === "RGB";
+  const el = d.elements.x7fe00010;
+  if (
+    !["1.2.840.10008.1.2.1", "1.2.840.10008.1.2"].includes(syntax) ||
+    !el ||
+    +str("00280008") > 1 ||
+    !(rows * cols > 0 && rows * cols <= 16777216) ||
+    ![8, 16].includes(bits) ||
+    stored > bits ||
+    !stored ||
+    us("00280102") !== stored - 1 ||
+    us("00280002") !== (rgb ? 3 : 1) ||
+    !(rgb
+      ? bits === 8 && !us("00280006")
+      : ["MONOCHROME1", "MONOCHROME2"].includes(photo))
+  )
+    throw Error(
+      "Choose single-frame, uncompressed little-endian grayscale or interleaved RGB DICOM files."
+    );
+  const length = rows * cols * (bits / 8) * (rgb ? 3 : 1);
+  if (el.length < length || el.dataOffset + length > bytes.length)
+    throw Error("Incomplete image data.");
+  const pixels =
+    bits === 8
+      ? bytes.subarray(el.dataOffset, el.dataOffset + length)
+      : new Uint16Array(
+          bytes.buffer,
+          bytes.byteOffset + el.dataOffset,
+          rows * cols
+        );
+  const slope = d.floatString("x00281053") || 1,
+    intercept = d.floatString("x00281052") || 0;
+  let center = d.floatString("x00281050"),
+    width = d.floatString("x00281051");
+  const shift = 32 - stored;
+  function value(i) {
+    return (
+      (signed
+        ? (pixels[i] << shift) >> shift
+        : (pixels[i] << shift) >>> shift) *
+        slope +
+      intercept
+    );
+  }
+  if (!rgb && !(width > 1 && isFinite(center))) {
+    let lo = Infinity,
+      hi = -Infinity;
+    for (let i = 0; i < pixels.length; i++) {
+      let v = value(i);
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    center = (hi + lo) / 2;
+    width = Math.max(2, hi - lo + 1);
+  }
+  return {
+    str,
+    us,
+    rows,
+    cols,
+    photo,
+    rgb,
+    pixels,
+    value,
+    center,
+    width,
+    bits,
+    stored,
+    signed,
+    intercept,
+    slope,
+  };
+}
+export function raster(frame, width, center, invert) {
+  const { pixels, value, photo, rows, cols, rgb } = frame;
+  const rgba = new Uint8ClampedArray(rows * cols * 4);
+  const negative = !!invert !== (photo === "MONOCHROME1");
+  const gain = 255 / (width - 1),
+    offset = 127.5 - (center - 0.5) * gain;
+  for (let i = 0; i < rows * cols; i++) {
+    const v = rgb ? 0 : value(i) * gain + offset;
+    for (let j = 0; j < 3; j++) {
+      const g = rgb ? pixels[3 * i + j] : v;
+      rgba[4 * i + j] = negative ? 255 - g : g;
+    }
+    rgba[4 * i + 3] = 255;
+  }
+  return rgba;
+}

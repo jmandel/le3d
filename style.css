@@ -663,3 +663,7 @@ dialog:has(.atlas) > .bar {
     font-size: 18px;
   }
 }
+.dicom-link {color:var(--ink);font-size:14px;font-weight:600;text-decoration:none;padding:8px}
+.dicom-link:hover {text-decoration:underline}
+@media(max-width:470px){header{gap:2px}.dicom-link{font-size:13px;padding:5px} header nav button[data-icon]:has(svg:only-child){padding:0 6px}}
+@media(max-width:370px){header .brand{font-size:14px;letter-spacing:-.6px} header .brand svg{width:19px} header nav button[data-icon]:has(svg:only-child){padding:0 4px}}

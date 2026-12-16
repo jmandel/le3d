@@ -1,10 +1,22 @@
 # Section Studies
 
-[Open the studio](https://joshuamandel.com/le3d/) · [Browse the atlas](https://joshuamandel.com/le3d/#atlas) · [Download the offline bundle](https://joshuamandel.com/le3d/exports/Section-Studies.zip) · [Download the DICOM collection](https://joshuamandel.com/le3d/exports/Section-Studies-DICOM.zip)
+[Open the studio](https://joshuamandel.com/le3d/) · [Browse the atlas](https://joshuamandel.com/le3d/#atlas) · [Download the offline bundle](https://joshuamandel.com/le3d/exports/Section-Studies.zip) · [Open the DICOM viewer](https://joshuamandel.com/le3d/dicom.html) · [Download the RGB samples](https://joshuamandel.com/le3d/exports/Section-Studies-DICOM.zip)
 
 ![A folded sheet in three dimensions and its section](exports/Studio.png)
 
 To run locally, open **index.html** directly in a modern browser. The studio works offline. Its self-contained HTML includes the drawing rules, 3D renderer, section viewer, gallery and DICOM writer. No archive, login or data service is required.
+
+## Synthetic DICOM viewer
+
+Open **dicom.html** online or offline. Each of the 36 studies was selected from three variations of each drawing system for how it reads in that modality. The viewer generates Part 10 files locally and decodes them for display. There are no patient images. The simulated measurements are for artwork and software tests only.
+
+- [XR](https://joshuamandel.com/le3d/dicom.html#XR-01) has 12 studies with three projections each. Strands brighten where they overlap. The DICOM modality is CR.
+- [MR](https://joshuamandel.com/le3d/dicom.html#MR-01) has 12 studies with paired T1 and T2 series. Each has 64 slices at 3 mm. Switching contrast keeps the same position.
+- [CT](https://joshuamandel.com/le3d/dicom.html#CT-01) has 12 studies with 96 slices at 2 mm. Narrow the window to separate similar densities.
+
+Scroll, swipe vertically, use the arrow keys or press play. Drag to change window and level. Shift-drag to pan after zooming. **Tags** shows metadata for the current image. **Download** saves the original image, series or study. Reopening a generated study from its URL recreates the same pixels with fresh DICOM identifiers.
+
+**Open files** reads local single-frame uncompressed little-endian grayscale or interleaved 8-bit RGB DICOM. Select multiple files or a ZIP of .dcm files up to 165 MB uncompressed. The viewer groups files by series and orders them by instance number. Files stay in your browser.
 
 ## A short tour
 
@@ -28,7 +40,7 @@ Drag vertically or scroll over the flat view to move between layers. Use the arr
 - **exports/Section-Studies-DICOM.zip** contains four studies, six series and 1,152 single-frame Part 10 files. Counterpoint uses X, Soft union uses Z, Interference uses X/Y/Z and Chromatic rain uses Z. The sample above is also in the ZIP. Import the extracted directory into a viewer that supports color Secondary Capture. Some viewers display each file separately.
 - **Export** in the studio saves the current cube or flat canvas as PNG, or all 192 individual slices along the chosen axis as a DICOM ZIP. Changing the camera, clipping plane, projection mode or drawing treatment leaves the underlying data intact. Color, density and seed affect the exported artwork.
 
-The DICOM files are synthetic art, with an invented subject and arbitrary 1 mm spacing for illustration. They use modality OT, RGB Secondary Capture, explicit VR little endian and interleaved unsigned 8-bit pixels. Each artwork has its own coordinate frame. The X series has column direction −Y and row direction −Z. Y uses +X and −Z. Z uses +X and +Y. All three stack in ascending axis order. Coordinates refer to sample centers. No medical images or patient data were used.
+The studio’s RGB files are synthetic art, with an invented subject and arbitrary 1 mm spacing for illustration. They use modality OT, RGB Secondary Capture, explicit VR little endian and interleaved unsigned 8-bit pixels. Each artwork has its own coordinate frame. The X series has column direction −Y and row direction −Z. Y uses +X and −Z. Z uses +X and +Y. All three stack in ascending axis order. Coordinates refer to sample centers. No medical images or patient data were used.
 
 ## Rebuild and check
 
@@ -39,6 +51,8 @@ bun install --frozen-lockfile
 bun run build
 bun test
 bun smoke.js
+bun reader-smoke.js
+bun scan-tests.js
 CPU=1 bun smoke.js
 bun collection.js
 bun match.js
@@ -48,3 +62,5 @@ python verify.py
 The Python verification uses numpy and pydicom. It decodes every instance, checks identifiers, positions and spacing, and compares three reconstructions of Interference. The browser comparison reads three slices per series and compares all RGB bytes to the DICOM export. Collection generation assigns new UIDs each time.
 
 To regenerate the study index after editing the geometry, run `bun plates.js`, then `bun run build` and `bun preview.js`. The thumbnails and their chosen layer numbers are cached in plates.json. Open `index.html#atlas` to start at the board.
+
+Run `bun curate.js` with ImageMagick installed to rebuild the viewer thumbnails and opening slices from the choices in editions.js, then rebuild both HTML files. Set `DICOM_DIR` to an empty directory when running `bun scan-tests.js` to save all 2,724 generated instances.

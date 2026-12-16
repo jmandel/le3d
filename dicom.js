@@ -18,7 +18,7 @@ function concat(...parts) {
   }
   return out;
 }
-const uid = () =>
+export const uid = () =>
   "2.25." +
   BigInt(
     "0x" +
@@ -37,8 +37,9 @@ function tag(id, vr, value) {
       : value;
   if (payload.length % 2)
     payload = concat(payload, Uint8Array.of(vr === "UI" ? 0 : 32));
-  const len =
-    vr === "OB" ? concat(u16(0), u32(payload.length)) : u16(payload.length);
+  const len = ["OB", "OW"].includes(vr)
+    ? concat(u16(0), u32(payload.length))
+    : u16(payload.length);
   return concat(u16(id >>> 16), u16(id & 65535), bytes(vr), len, payload);
 }
 const sc = "1.2.840.10008.5.1.4.1.1.7";
@@ -80,14 +81,6 @@ export function series(s, data, details = study()) {
       pixels[3 * j + 2] = col;
     }
     const instance = uid();
-    const meta = concat(
-      tag(0x00020001, "OB", Uint8Array.of(0, 1)),
-      tag(0x00020002, "UI", sc),
-      tag(0x00020003, "UI", instance),
-      tag(0x00020010, "UI", "1.2.840.10008.1.2.1"),
-      tag(0x00020012, "UI", impl),
-      tag(0x00020013, "SH", "SECTIONS_1")
-    );
     let origin = [
       [i, N - 1, N - 1],
       [0, i, N - 1],
@@ -147,16 +140,32 @@ export function series(s, data, details = study()) {
       [0x00282110, "CS", "00"],
       [0x7fe00010, "OB", pixels],
     ];
-    files[a + String(i + 1).padStart(4, "0") + ".dcm"] = concat(
-      new Uint8Array(128),
-      bytes("DICM"),
-      tag(0x00020000, "UL", meta.length),
-      meta,
-      ...entries.map((e) => tag(...e))
+    files[a + String(i + 1).padStart(4, "0") + ".dcm"] = part10(
+      sc,
+      instance,
+      entries
     );
   }
   return files;
 }
 export function dicom(s, data) {
   return zipSync(series(s, data), { level: 4 });
+}
+
+export function part10(sop, instance, entries) {
+  const meta = concat(
+    tag(0x00020001, "OB", Uint8Array.of(0, 1)),
+    tag(0x00020002, "UI", sop),
+    tag(0x00020003, "UI", instance),
+    tag(0x00020010, "UI", "1.2.840.10008.1.2.1"),
+    tag(0x00020012, "UI", impl),
+    tag(0x00020013, "SH", "SECTIONS_1")
+  );
+  return concat(
+    new Uint8Array(128),
+    bytes("DICM"),
+    tag(0x00020000, "UL", meta.length),
+    meta,
+    ...entries.map((e) => tag(...e))
+  );
 }

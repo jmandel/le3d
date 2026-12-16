@@ -1,0 +1,475 @@
+import { decode, raster } from "./decode";
+import { zipSync, unzipSync } from "fflate";
+import { modalities } from "./imaging";
+const library = CATALOG,
+  $ = (id) => document.getElementById(id);
+const descriptions = {
+  XR: "12 XR studies · Three angles per cube. Overlapping forms accumulate brightness.",
+  MR: "12 MR studies · Switch between T1 and T2 at the same position in a 64-slice stack.",
+  CT: "12 CT studies · Scroll through 96 density slices or narrow the window to see subtle changes.",
+};
+let study = [],
+  series = 0,
+  index = 0,
+  frame,
+  worker,
+  playing,
+  title = "",
+  dx = 0,
+  dy = 0,
+  drag,
+  local = false,
+  mod,
+  active;
+const canvas = $("display"),
+  context = canvas.getContext("2d");
+const press = (b, state) => b.setAttribute("aria-pressed", String(state));
+const frames = () => study[series].frames;
+const stop = () => {
+  clearInterval(playing);
+  playing = null;
+  $("play").textContent = "▶";
+  $("play").setAttribute("aria-label", "Play series");
+};
+function busy(text) {
+  stop();
+  worker?.terminate();
+  worker = null;
+  $("state").hidden = !text;
+  $("state").textContent = text;
+  for (let id of [
+    "play",
+    "position",
+    "tags",
+    "save",
+    "width",
+    "center",
+    "zoom",
+    "reset",
+    "invert",
+  ])
+    $(id).disabled = !!text;
+  if (text) {
+    frame = null;
+    study = [];
+    canvas.width = 1;
+    $("series").replaceChildren();
+    for (let id of [
+      "topLeft",
+      "topRight",
+      "bottomLeft",
+      "bottomRight",
+      "number",
+      "w",
+      "c",
+      "z",
+    ])
+      $(id).textContent = "";
+  }
+}
+function offset() {
+  const zoom = +$("zoom").value / 100;
+  dx = Math.max(-1, Math.min(1, dx));
+  dy = Math.max(-1, Math.min(1, dy));
+  canvas.style.transform =
+    "translate(" +
+    dx * (zoom - 1) * 50 +
+    "%," +
+    dy * (zoom - 1) * 50 +
+    "%) scale(" +
+    zoom +
+    ")";
+  $("z").textContent = Math.round(zoom * 100) + "%";
+}
+function paint() {
+  if (!frame) return;
+  const width = +$("width").value,
+    center = +$("center").value;
+  const rgba = raster(
+    frame,
+    width,
+    center,
+    $("invert").getAttribute("aria-pressed") === "true"
+  );
+  context.putImageData(new ImageData(rgba, frame.cols, frame.rows), 0, 0);
+  $("w").textContent = frame.rgb ? "—" : width;
+  $("c").textContent = frame.rgb ? "—" : center;
+  $("bottomRight").textContent = frame.rgb
+    ? "RGB"
+    : "W " + width + "  L " + center;
+  offset();
+}
+function reset() {
+  if (!frame) return;
+  $("width").max = Math.max(6000, 2 * frame.width || 0);
+  $("center").min = Math.min(-1200, frame.center - frame.width || 0);
+  $("center").max = Math.max(4095, frame.center + frame.width || 0);
+  $("width").value = frame.width || 256;
+  $("center").value = frame.center ?? 128;
+  $("width").disabled = $("center").disabled = frame.rgb;
+  $("zoom").value = 100;
+  dx = dy = 0;
+  press($("invert"), false);
+  paint();
+}
+function display(n, fresh = false) {
+  if (!study.length) return;
+  index = Math.min(frames().length - 1, Math.max(0, n));
+  frame = decode(frames()[index]);
+  canvas.width = frame.cols;
+  canvas.height = frame.rows;
+  $("position").max = frames().length - 1;
+  $("position").value = index;
+  $("number").textContent = index + 1 + " / " + frames().length;
+  $("topLeft").textContent =
+    (local ? "Local" : "Synthetic") +
+    " · " +
+    frame.str("00080060") +
+    "\n" +
+    study[series].label;
+  $("topRight").textContent = frame.cols + " × " + frame.rows;
+  $("bottomLeft").textContent = local
+    ? ""
+    : mod === "XR"
+    ? active.turn + [0, 37, 90][index] + "°"
+    : "XYZ"[active.axis] + " · " + frame.str("00180050") + " mm";
+  $("play").disabled = $("position").disabled = frames().length === 1;
+  if (fresh) reset();
+  else paint();
+}
+function pickSeries(i, first = false) {
+  stop();
+  series = i;
+  for (const [j, b] of [...$("series").children].entries()) press(b, i === j);
+  display(first ? (local ? 0 : active.depth) : index, true);
+}
+function ready(items) {
+  busy("");
+  $("series").replaceChildren();
+  study = items;
+  for (const [j, s] of items.entries()) {
+    const b = document.createElement("button");
+    b.textContent = s.label;
+    b.onclick = () => pickSeries(j);
+    $("series").append(b);
+  }
+  pickSeries(local ? 0 : active.series, true);
+}
+function load(m, i) {
+  mod = m;
+  active = library[m][i];
+  local = false;
+  busy("Generating study…");
+  title = m + "-" + String(i + 1).padStart(2, "0");
+  $("title").textContent = active.name;
+  $("kicker").textContent = title + "  /  Seed " + active.seed;
+  $("description").textContent = descriptions[m];
+  for (const [j, b] of [...$("tabs").children].entries())
+    press(b, modalities[j] === mod);
+  const list = $("list");
+  if (list.dataset.m !== m) {
+    list.replaceChildren();
+    list.dataset.m = m;
+    library[m].forEach((item, j) => {
+      const b = document.createElement("button"),
+        img = new Image(),
+        name = document.createElement("span");
+      img.src = item.thumb;
+      img.alt = "";
+      name.textContent = item.name;
+      b.append(img, name);
+      b.onclick = () => load(m, j);
+      list.append(b);
+    });
+  }
+  for (const [j, b] of [...list.children].entries()) press(b, j === i);
+  const target = list.children[i];
+  if (i === 0) {
+    list.scrollTop = list.scrollLeft = 0;
+  } else {
+    const rect = target.getBoundingClientRect(),
+      box = list.getBoundingClientRect();
+    if (rect.top < box.top || rect.bottom > box.bottom)
+      list.scrollTop += rect.top - box.top;
+    if (rect.left < box.left || rect.right > box.right)
+      list.scrollLeft += rect.left - box.left;
+  }
+  history.replaceState(null, "", "#" + title);
+  const url = URL.createObjectURL(
+    new Blob([SCAN_WORKER], { type: "text/javascript" })
+  );
+  const task = new Worker(url);
+  worker = task;
+  URL.revokeObjectURL(url);
+  task.onmessage = ({ data }) => {
+    if (task !== worker) return;
+    if (data.error) busy(data.error);
+    else ready(data.studies);
+  };
+  task.onerror = () =>
+    busy("Could not generate this study. Select another to retry.");
+  task.postMessage(active);
+}
+function route() {
+  const [, m, n] = location.hash.match(/^#(XR|MR|CT)-(0[1-9]|1[0-2])$/) || [];
+  load(m || "XR", m ? Number(n) - 1 : 0);
+}
+window.onhashchange = route;
+for (const [i, b] of [...$("tabs").children].entries())
+  b.onclick = () => load(modalities[i], 0);
+$("position").oninput = (e) => {
+  stop();
+  display(+e.target.value);
+};
+$("play").onclick = () => {
+  if (playing) return stop();
+  $("play").textContent = "Ⅱ";
+  $("play").setAttribute("aria-label", "Pause");
+  playing = setInterval(
+    () => display((index + 1) % frames().length),
+    frames().length <= 3 ? 850 : 100
+  );
+};
+$("invert").onclick = () => {
+  press($("invert"), $("invert").getAttribute("aria-pressed") !== "true");
+  paint();
+};
+$("reset").onclick = reset;
+$("zoom").oninput = offset;
+$("width").oninput = $("center").oninput = paint;
+$("screen").onwheel = (e) => {
+  if (frame) {
+    e.preventDefault();
+    stop();
+    display(index + Math.sign(e.deltaY));
+  }
+};
+$("screen").onpointerdown = (e) => {
+  if (!frame) return;
+  $("screen").setPointerCapture(e.pointerId);
+  drag = {
+    x: e.clientX,
+    y: e.clientY,
+    dx,
+    dy,
+    width: +$("width").value,
+    level: +$("center").value,
+    pan:
+      e.shiftKey ||
+      frame.rgb ||
+      (e.pointerType === "touch" && +$("zoom").value > 100),
+    index,
+  };
+};
+$("screen").onlostpointercapture = () => (drag = null);
+$("screen").onpointermove = (e) => {
+  if (!frame || !drag) return;
+  const x = e.clientX - drag.x,
+    y = e.clientY - drag.y;
+  if (drag.pan) {
+    dx = drag.dx + x / 190;
+    dy = drag.dy + y / 190;
+    offset();
+  } else if (e.pointerType === "touch") {
+    stop();
+    display(drag.index + Math.round(y / 6));
+  } else {
+    $("width").value = drag.width + x * 9;
+    $("center").value = drag.level - y * 7;
+    paint();
+  }
+};
+$("expand").onclick = () => {
+  const big = document.body.classList.toggle("big");
+  $("expand").textContent = big ? "×" : "⛶";
+  $("expand").title = big ? "Close enlarged view" : "Enlarge viewer";
+  $("expand").setAttribute("aria-label", $("expand").title);
+  for (const el of document.querySelectorAll("aside,header,footer"))
+    el.inert = big;
+};
+const dialog = document.querySelector("dialog");
+function popup(heading) {
+  stop();
+  $("heading").textContent = heading;
+  $("body").replaceChildren();
+  dialog.showModal();
+}
+$("close").onclick = () => dialog.close();
+document.onkeydown = (e) => {
+  if (dialog.open) return;
+  if (e.key === "Escape" && document.body.classList.contains("big"))
+    $("expand").click();
+  if (!frame || e.target.tagName === "INPUT") return;
+  if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+    e.preventDefault();
+    stop();
+    display(index + (["ArrowDown", "ArrowRight"].includes(e.key) ? 1 : -1));
+  }
+};
+$("tags").onclick = () => {
+  popup("DICOM tags");
+  const dl = document.createElement("dl");
+  for (let [id, name] of Object.entries({
+    "00020010": "Transfer syntax UID",
+    "00080016": "SOP class UID",
+    "00080018": "SOP instance UID",
+    "00080060": "Modality",
+    "00081030": "Study description",
+    "0008103e": "Series description",
+    "00082111": "Derivation",
+    "00180050": "Slice thickness",
+    "00180080": "Repetition time",
+    "00180081": "Echo time",
+    "0020000d": "Study instance UID",
+    "0020000e": "Series instance UID",
+    "00200013": "Instance number",
+    "00200032": "Image position",
+    "00200037": "Image orientation",
+    "00280004": "Photometric interpretation",
+    "00280030": "Pixel spacing",
+    "00280101": "Bits stored",
+    "00281050": "Window center",
+    "00281051": "Window width",
+    "00281052": "Rescale intercept",
+    "00281053": "Rescale slope",
+  })) {
+    const v = id === "00280101" ? frame.stored : frame.str(id);
+    if (!v) continue;
+    let dt = document.createElement("dt"),
+      dd = document.createElement("dd");
+    dt.textContent = name + " · " + id.slice(0, 4) + "," + id.slice(4);
+    dd.textContent = v;
+    dl.append(dt, dd);
+  }
+  $("body").append(dl);
+};
+function download(bytes, file) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([bytes], {
+      type: file.endsWith(".zip") ? "application/zip" : "application/dicom",
+    })
+  );
+  a.download = file;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$("save").onclick = () => {
+  popup("Download DICOM");
+  const add = (name, fn) => {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.onclick = () => {
+      fn();
+      dialog.close();
+    };
+    $("body").append(b);
+  };
+  add("Current image · .dcm", () =>
+    download(
+      frames()[index],
+      title + "-S" + (series + 1) + "-" + (index + 1) + ".dcm"
+    )
+  );
+  const zip = (items) => {
+    let files = {};
+    items.forEach((s) =>
+      s.frames.forEach(
+        (bytes, i) =>
+          (files[
+            "Series-" +
+              (study.indexOf(s) + 1) +
+              "/" +
+              String(i + 1).padStart(4, "0") +
+              ".dcm"
+          ] = bytes)
+      )
+    );
+    download(
+      zipSync(files, { level: 2 }),
+      title + (items.length === 1 ? "-S" + (series + 1) : "") + ".zip"
+    );
+  };
+  if (study.length > 1)
+    add("Current series · " + frames().length + " files", () =>
+      zip([study[series]])
+    );
+  add(
+    "Whole study · " +
+      study.reduce((n, g) => n + g.frames.length, 0) +
+      " files · ZIP",
+    () => zip(study)
+  );
+  const note = document.createElement("p");
+  note.textContent =
+    "Downloads preserve original pixel values and metadata. Window, level, zoom and inversion only change this display.";
+  $("body").append(note);
+};
+$("guide").onclick = () => {
+  popup("Inside the images");
+  $("body").innerHTML =
+    "<p>Each study starts with a procedural cube from Section Studies. The five ink colors represent imaginary materials. These are synthetic artworks for testing, with no patient data or scanner measurements.</p><p><b>XR</b> adds up material along rays at three angles. Thicker paths appear brighter. These files use the computed radiography (CR) image format.</p><p><b>MR</b> assigns each material a proton density and relaxation times. The two spin-echo signal models emphasize different materials at the same positions.</p><p><b>CT</b> averages simulated density through 2 mm layers. Use the window to isolate a range of values.</p><p>The viewer decodes the same DICOM bytes it downloads. Open files accepts uncompressed little-endian single-frame grayscale and interleaved RGB DICOM, including ZIPs from the studio. Files stay in this tab. Use synthetic files only.</p>";
+};
+$("open").onclick = () => $("file").click();
+$("file").onchange = async (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  if (!files.length) return;
+  const groups = new Map();
+  let used = 0;
+  function take(n) {
+    used += n;
+    if (used > 165000000)
+      throw Error("Open up to 165 MB of uncompressed images at once.");
+  }
+  function add(bytes) {
+    const f = decode(bytes);
+    const key = f.str("0020000e") || "Series";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ bytes, n: +f.str("00200013") });
+  }
+  try {
+    for (const f of files) {
+      if (f.size > 165000000) throw Error("Choose a file smaller than 165 MB.");
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (bytes[0] === 80 && bytes[1] === 75) {
+        const entries = unzipSync(bytes, {
+          filter: (file) => {
+            if (!/\.dcm$/i.test(file.name)) return false;
+            take(file.originalSize);
+            return true;
+          },
+        });
+        for (let v of Object.values(entries)) add(v);
+      } else {
+        take(f.size);
+        add(bytes);
+      }
+    }
+    if (!groups.size) throw Error("No .dcm files found in this ZIP.");
+    const items = [...groups.values()].map((items, i) => ({
+      label:
+        decode(items[0].bytes)
+          .str("0008103e")
+          .match(/ (T1|T2) /)?.[1] || "Series " + (i + 1),
+      frames: items.sort((a, b) => a.n - b.n).map((f) => f.bytes),
+    }));
+    $("description").textContent =
+      "Files opened locally. Choose a thumbnail to return to the collection.";
+    history.replaceState(null, "", "#");
+    local = true;
+    title = "Local";
+    $("kicker").textContent = "Local files";
+    $("title").textContent = "Imported study";
+    for (let b of document.querySelectorAll("#list button,#tabs button"))
+      press(b, false);
+    ready(items);
+  } catch (err) {
+    popup("Unable to open files");
+    $("body").textContent =
+      err.message || "Choose uncompressed little-endian DICOM files.";
+  }
+};
+if (matchMedia("(pointer:coarse)").matches)
+  $("hint").textContent = "Swipe vertically to browse · Zoom in to pan";
+route();
