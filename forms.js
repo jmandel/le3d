@@ -360,7 +360,8 @@ export function volume(
   n = N,
   signal = null,
   z0 = 0,
-  z1 = n
+  z1 = n,
+  marginFraction = 0.065
 ) {
   const nn = n * n,
     out = new Uint8Array(nn * (z1 - z0)),
@@ -445,7 +446,7 @@ export function volume(
       cy = b.map(cos),
       sz = w.map(sin),
       cz = w.map(cos);
-    let edge = Math.floor(0.065 * n);
+    let edge = Math.floor(marginFraction * n);
     if (holes && !signal) {
       // Each cylindrical cut depends on just two coordinates. Rasterize its
       // footprint once instead of testing every hole at every subvoxel.

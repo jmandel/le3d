@@ -1,3 +1,5 @@
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { boundaries } from "./boundaries";
 import { treatment } from "./treat";
 import * as T from "three";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
@@ -68,8 +70,8 @@ export function studio(canvas) {
   let mat,
     clip = new T.Plane();
   const geometries = [
-    new T.SphereGeometry(1, 20, 14),
-    new T.CylinderGeometry(1, 1, 1, 12),
+    new T.SphereGeometry(1, 28, 20),
+    new T.CylinderGeometry(1, 1, 1, 24),
     new T.BoxGeometry(1, 1, 1),
   ];
   const up = V(0, 1, 0),
@@ -118,83 +120,41 @@ export function studio(canvas) {
       side: T.DoubleSide,
     });
     if (recipe.field) {
-      // Sample the equation before thresholding. Keep whole layers aligned
-      // with the grid so a gap can't disappear between two sample planes.
-      const { layers, lumps } = recipe.field;
-      const res = layers
-        ? layers * Math.max(4, Math.floor(96 / layers))
-        : N / 2;
-      const mc = new MarchingCubes(
-        res,
-        mat,
-        false,
-        false,
-        lumps ? 96000 : layers ? 450000 : 360000
-      );
+      const { lumps } = recipe.field;
+      if (!lumps) return boundaries(body, mat, recipe.field, colors);
+      const res = N / 2;
+      const mc = new MarchingCubes(res, mat, false, false, 96000);
       mc.isolation = 0;
-      if (lumps) {
-        // Only droplets of the same pigment fuse. Intersecting shells
-        // meet at their actual surfaces rather than a grid of color labels.
-        colors.forEach((color, i) => {
-          mc.reset();
-          volume(
-            {
-              shapes: [],
-              field: { lumps: lumps.filter((l) => l[4] === i + 1) },
-            },
-            res,
-            mc.field
-          );
-          mc.update();
-          const geometry = new T.BufferGeometry();
-          for (const attr of ["position", "normal"]) {
-            const src = mc.geometry.getAttribute(attr);
-            geometry.setAttribute(
-              attr,
-              new T.BufferAttribute(src.array.slice(0, mc.count * 3), 3)
-            );
-          }
-          const tint = new Float32Array(mc.count * 3);
-          for (let k = 0; k < mc.count; k++) color.toArray(tint, 3 * k);
-          geometry.setAttribute("color", new T.BufferAttribute(tint, 3));
-          const shell = new T.Mesh(geometry, mat);
-          shell.scale.setScalar(0.5);
-          shell.position.setScalar(0.5 / res);
-          body.add(shell);
-        });
-        mc.geometry.dispose();
-      } else {
-        volume(recipe, res, mc.field);
+      // Only droplets of the same pigment fuse. Intersecting shells
+      // meet at their actual surfaces rather than a grid of color labels.
+      colors.forEach((color, i) => {
+        mc.reset();
+        volume(
+          {
+            shapes: [],
+            field: { lumps: lumps.filter((l) => l[4] === i + 1) },
+          },
+          res,
+          mc.field
+        );
         mc.update();
-        mc.scale.setScalar(0.5);
-        mc.position.setScalar(0.5 / res);
-        // Paint horizontal bands in object space with a one-pixel transition.
-        // This keeps stripe boundaries crisp at any camera angle or zoom.
-        mat.vertexColors = false;
-        mat.onBeforeCompile = (shader) => {
-          shader.uniforms.inks = { value: colors };
-          shader.uniforms.bandCount = { value: layers || 10 };
-          shader.vertexShader =
-            "varying float level;\n" +
-            shader.vertexShader.replace(
-              "#include <begin_vertex>",
-              "#include <begin_vertex>\n level=(modelMatrix*vec4(position,1.)).z+.5;"
-            );
-          shader.fragmentShader =
-            "varying float level; uniform vec3 inks[5]; uniform float bandCount;\n" +
-            shader.fragmentShader.replace(
-              "#include <color_fragment>",
-              `
-            float h=level*bandCount;
-            float edge=floor(h+.5);
-            float aa=clamp(fwidth(h)*.5,.0001,.5);
-            int index=int(mod(edge,5.));
-            diffuseColor.rgb=mix(inks[(index+4)%5],inks[index],smoothstep(edge-aa,edge+aa,h));
-          `
-            );
-        };
-        body.add(mc);
-      }
+        const geometry = new T.BufferGeometry();
+        for (const attr of ["position", "normal"]) {
+          const src = mc.geometry.getAttribute(attr);
+          geometry.setAttribute(
+            attr,
+            new T.BufferAttribute(src.array.slice(0, mc.count * 3), 3)
+          );
+        }
+        const tint = new Float32Array(mc.count * 3);
+        for (let k = 0; k < mc.count; k++) color.toArray(tint, 3 * k);
+        geometry.setAttribute("color", new T.BufferAttribute(tint, 3));
+        const shell = new T.Mesh(geometry, mat);
+        shell.scale.setScalar(0.5);
+        shell.position.setScalar(0.5 / res);
+        body.add(shell);
+      });
+      mc.geometry.dispose();
       return;
     }
     let groups = [[], [], []];
@@ -224,6 +184,62 @@ export function studio(canvas) {
       body.add(mesh);
     });
   }
+  // MSAA covers triangle silhouettes but misses edges cut inside a fragment.
+  // Once motion stops, sample four subpixel positions into one reusable target.
+  let timer, target, quad;
+  function refine() {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = null;
+    if (!target) {
+      target = new T.WebGLRenderTarget(size, size, {
+        colorSpace: T.SRGBColorSpace,
+      });
+      quad = new FullScreenQuad(
+        new T.ShaderMaterial({
+          uniforms: { frame: { value: target.texture }, phase: { value: 0 } },
+          vertexShader:
+            "varying vec2 coords; void main(){coords=uv; gl_Position=vec4(position.xy,0.,1.);}",
+          fragmentShader: `uniform sampler2D frame; uniform float phase; varying vec2 coords;
+        void main(){
+          gl_FragColor=texture2D(frame,coords);
+          #include <colorspace_fragment>
+          // Stagger rounding so four copies of a flat color sum to its exact byte value.
+          gl_FragColor=floor((gl_FragColor*255.+phase)*.25)/255.;
+        }`,
+          depthTest: false,
+          depthWrite: false,
+          transparent: true,
+          blending: T.AdditiveBlending,
+          premultipliedAlpha: true,
+        })
+      );
+    }
+    target.setSize(size, size);
+    renderer.autoClear = false;
+    try {
+      renderer.clear();
+      let phase = 0;
+      for (const [x, y] of [
+        [-0.375, -0.125],
+        [0.125, -0.375],
+        [0.375, 0.125],
+        [-0.125, 0.375],
+      ]) {
+        camera.setViewOffset(size, size, x, y, size, size);
+        renderer.setRenderTarget(target);
+        renderer.clear();
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        quad.material.uniforms.phase.value = phase++ + 0.5;
+        quad.render(renderer);
+      }
+    } finally {
+      renderer.setRenderTarget(null);
+      renderer.autoClear = true;
+      camera.clearViewOffset();
+    }
+  }
   function draw({ yaw, tilt, axis, depth, show, cut, zoom }) {
     resize();
     camera.position
@@ -247,9 +263,12 @@ export function studio(canvas) {
     );
     if (mat.isPointsMaterial) mat.size = (5 * zoom * size) / 1050;
     mat.clippingPlanes = cut ? [clip] : null;
+    clearTimeout(timer);
+    timer = null;
     renderer.render(scene, camera);
+    if (mat.userData.refine) timer = setTimeout(refine, 160);
   }
-  return { model, draw };
+  return { model, draw, refine };
 }
 
 // Orthographic projection for browsers without WebGL. A depth buffer keeps the nearest voxel.

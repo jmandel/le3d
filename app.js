@@ -593,9 +593,10 @@ $("download").onclick = () => {
     };
     $("inside").append(b);
   };
-  add("3D drawing · PNG", () =>
-    $("cube").toBlob((b) => save(b, filename + "-cube.png"))
-  );
+  add("3D drawing · PNG", () => {
+    view.refine?.();
+    $("cube").toBlob((b) => save(b, filename + "-cube.png"));
+  });
   const png = document.createElement("button");
   png.textContent = "Current flat view · PNG";
   png.onclick = async () => {
@@ -654,6 +655,7 @@ $("share").onclick = $("share-flat").onclick = async () => {
     if (pending !== ready || !$("dialog").open) return;
     $("dialog").close();
   }
+  view.refine?.();
   shareView(s, popup, save);
 };
 function openLocation() {
@@ -671,6 +673,7 @@ if (new URLSearchParams(location.search).has("render")) {
     choose(id, opts);
     while (loading) await new Promise((r) => setTimeout(r, 25));
     await ready;
+    view.refine?.();
     return $("cube").toDataURL();
   };
 }
