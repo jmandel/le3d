@@ -113,22 +113,4 @@ export function raster(frame, width, center, invert) {
   return rgba;
 }
 
-// The stored planes run in +Z. Match the studio's X and Y viewing directions.
-export function colorSlice(cube, axis, k) {
-  const { pixels: src, count: n } = cube,
-    stride = n * n * 3;
-  if (axis === 2)
-    return { ...cube, pixels: src.subarray(k * stride, (k + 1) * stride) };
-  const pixels = new Uint8Array(stride);
-  let at = 0;
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const offset =
-        (n - 1 - y) * stride +
-        3 * (axis === 0 ? (n - 1 - x) * n + k : k * n + x);
-      pixels[at++] = src[offset];
-      pixels[at++] = src[offset + 1];
-      pixels[at++] = src[offset + 2];
-    }
-  return { ...cube, pixels };
-}
+export { colorSlice } from "./rgb-volume";

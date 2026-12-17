@@ -31,6 +31,9 @@ for (const [m, items] of Object.entries(lib)) {
             f.str("00200032"),
             decode(series[0].frames[k]).str("00200032")
           );
+        assert.equal(f.rows, m === "XR" ? 640 : 384);
+        assert.equal(f.cols, f.rows);
+        if (m !== "XR") assert.equal(f.str("00280030"), "0.5\\0.5");
         assert.equal(f.stored, 12);
         assert.equal(
           raster(f, f.width, f.center, false).length,

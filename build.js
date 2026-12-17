@@ -18,6 +18,7 @@ const js = await bundle("app.js", {
     : '{"thumbs":[],"plates":[]}',
   EMBEDDED_WORKER: JSON.stringify(worker),
   SECTION_WORKER: JSON.stringify(await bundle("fine-worker.js")),
+  EXPORT_WORKER: JSON.stringify(await bundle("export-worker.js")),
 });
 const license = ["three", "fflate"]
   .map((pkg) => text("node_modules/" + pkg + "/LICENSE"))

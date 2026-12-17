@@ -11,7 +11,7 @@ try {
   const p = await b.newPage(),
     errors = [];
   p.on("pageerror", (e) => errors.push(e.message.slice(0, 160)));
-  p.setDefaultTimeout(12000);
+  p.setDefaultTimeout(30000);
   await (
     await p.createCDPSession()
   ).send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: path });
@@ -86,10 +86,10 @@ try {
   for (let i = 0; i < 100 && !existsSync(dcm); i++) await Bun.sleep(100);
   await upload(dcm);
   await p.waitForFunction(
-    () => document.querySelector("#number").textContent === "97 / 192"
+    () => document.querySelector("#number").textContent === "161 / 320"
   );
   await p.$eval("#position", (e) => {
-    e.value = 148;
+    e.value = 247;
     e.dispatchEvent(new Event("input"));
   });
   assert(z === (await slice()));

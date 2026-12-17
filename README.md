@@ -12,12 +12,12 @@ To run locally, open **index.html** directly in a modern browser. The studio wor
 
 Open **dicom.html** online or offline. The collection includes 36 monochrome studies selected from three variations of each drawing system and eight original full-color cubes. The viewer generates Part 10 files locally and decodes them for display. There are no patient images. The simulated measurements are for artwork and software tests only.
 
-- [RGB](https://joshuamandel.com/le3d/dicom.html#RGB-01) preserves the original colors in one [Multi-frame True Color Secondary Capture](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.8.5.html) file per artwork. Each 192 × 192 × 192 volume stores Z slices with 1 mm simulated spacing. Choose X or Y to reconstruct another plane. Other viewers may offer only Z playback. [Download all eight cubes](https://joshuamandel.com/le3d/exports/Color-Cubes.zip), extract the ZIP and open one file at a time.
-- [XR](https://joshuamandel.com/le3d/dicom.html#XR-01) has 12 studies with three projections each. Strands brighten where they overlap. The DICOM modality is CR.
-- [MR](https://joshuamandel.com/le3d/dicom.html#MR-02) has 12 studies with paired T1 and T2 series. Each has 64 slices at 3 mm. Switching contrast keeps the same position.
-- [CT](https://joshuamandel.com/le3d/dicom.html#CT-05) has 12 studies with 96 slices at 2 mm. Narrow the window to separate similar densities.
+- [RGB](https://joshuamandel.com/le3d/dicom.html#RGB-01) preserves the original colors in one [Multi-frame True Color Secondary Capture](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.8.5.html) file per artwork. Each 320 × 320 × 320 volume stores Z slices with 0.6 mm simulated spacing. Choose X or Y to reconstruct another plane. Other viewers may offer only Z playback. [Download all eight cubes](https://joshuamandel.com/le3d/exports/Color-Cubes.zip), extract the ZIP and open one file at a time.
+- [XR](https://joshuamandel.com/le3d/dicom.html#XR-01) has 12 studies with three 640 × 640 projections each. Strands brighten where they overlap. The DICOM modality is CR.
+- [MR](https://joshuamandel.com/le3d/dicom.html#MR-02) has 12 studies with paired T1 and T2 series. Each has 64 slices at 3 mm, each 384 × 384. Switching contrast keeps the same position.
+- [CT](https://joshuamandel.com/le3d/dicom.html#CT-05) has 12 studies with 96 slices at 2 mm, each 384 × 384. Narrow the window to separate similar densities.
 
-Choose **Materials** in CT or MR to compare the original ink slots with their simulated signals. Each slot has fixed CT attenuation, relative proton density and T1 and T2 relaxation times. A palette change only affects the visible ink. CT averages two layers and MR averages three. Signal is interpolated before texture, noise and blur.
+Choose **Materials** in CT or MR to compare the original ink slots with their simulated signals. Each slot has fixed CT attenuation, relative proton density and T1 and T2 relaxation times. A palette change only affects the visible ink. CT averages four layers and MR averages six. Both use 0.5 mm in-plane spacing. Signal is interpolated before texture, noise and blur.
 
 Six CT and five MR studies tilt the object inside the scan volume so parallel planes cut across its repeated structures. The DICOM grid stays fixed. Run `bun continuity.js` to compare neighboring noiseless slabs over the middle 70% of each tilted series with the original axis-aligned version. It checks for fewer or equal identical pairs and a lower ratio of peak change to average change.
 
@@ -35,7 +35,7 @@ Open **Index** for twelve original drawing systems inspired by Sol LeWitt’s us
 - **07 Chromatic rain** varies the radius of a lattice of dots. Play through the slab to follow the wave. A single slice can pass entirely between dots.
 - **10 Braided light** is a set of helices winding around other helices. Compare the Z slab with a side view.
 
-Drag the cube to orbit and use the wheel or plus and minus controls to zoom. The plane marks the center layer. Cut away removes the positive side of the chosen axis. The 3D treatment changes the rendering only. **Contours** traces occupied cells every seventh layer on the chosen axis. **Points** samples a regular lattice with four-voxel spacing. WebGL draws rods, dots and blocks directly. For curved surfaces it interpolates the original field values before thresholding, with a separate surface for each droplet color. The drawing buffer adapts to display density and window size from 1,050 to 2,048 pixels per side. The software fallback draws sampled voxels at 1,050 pixels. The flat view shows native voxel samples while scrubbing, then renders the drawing at 1,536 × 1,536 with antialiased edges. PNG export and sharing wait for this render. DICOM files retain the original 192³ data.
+Drag the cube to orbit and use the wheel or plus and minus controls to zoom. The plane marks the center layer. Cut away removes the positive side of the chosen axis. The 3D treatment changes the rendering only. **Contours** traces occupied cells every seventh layer on the chosen axis. **Points** samples a regular lattice with four-voxel spacing. WebGL draws rods, dots and blocks directly. For curved surfaces it interpolates the original field values before thresholding, with a separate surface for each droplet color. The drawing buffer adapts to display density and window size from 1,050 to 2,048 pixels per side. The software fallback draws sampled voxels at 1,050 pixels. The flat view shows native voxel samples while scrubbing, then renders the drawing at 1,536 × 1,536 with antialiased edges. PNG export and sharing wait for this render. RGB DICOM exports sample the geometry at 640³ and average eight subvoxels per stored pixel in a 320³ volume.
 
 Drag vertically or scroll over the flat view to move between layers. Use the arrow keys for single steps, X/Y/Z for axes, and the expand control for a large section viewer. Escape returns to the two-panel view. Slice is one layer. Slab projects up to 15 layers centered at the chosen index. Projection looks through the whole cube. Both projections show the first occupied voxel seen from the positive end of the chosen axis. At the edges a slab is clipped to the cube.
 
@@ -43,11 +43,11 @@ Drag vertically or scroll over the flat view to move between layers. Use the arr
 
 - **exports/Atlas.png** shows all 72 comparisons. The small labels identify the center of each slab, counting from 1.
 - **exports/Studio.png** shows the two linked views of Interference.
-- **exports/Interference-Y-100.dcm** is a single Y slice. In the studio select Interference, Y, Slice, 100.
-- **exports/Section-Studies-DICOM.zip** contains four studies, six series and 1,152 single-frame Part 10 files. Counterpoint uses X, Soft union uses Z, Interference uses X/Y/Z and Chromatic rain uses Z. The sample above is also in the ZIP. Import the extracted directory into a viewer that supports color Secondary Capture. Some viewers display each file separately.
-- **Export** in the studio saves the current cube or flat canvas as PNG, or all 192 individual slices along the chosen axis as a DICOM ZIP. Changing the camera, clipping plane, projection mode or drawing treatment leaves the underlying data intact. Color, density and seed affect the exported artwork.
+- **exports/Interference-Y-100.dcm** is a single Y slice. The closest studio view is Interference, Y, Slice, 60.
+- **exports/Section-Studies-DICOM.zip** contains four studies, six series and 1,920 single-frame Part 10 files. Counterpoint uses X, Soft union uses Z, Interference uses X/Y/Z and Chromatic rain uses Z. The sample above is also in the ZIP. Import the extracted directory into a viewer that supports color Secondary Capture. Some viewers display each file separately.
+- **Export** in the studio saves the current cube or flat canvas as PNG, or all 320 individual slices along the chosen axis as a DICOM ZIP. Changing the camera, clipping plane, projection mode or drawing treatment leaves the underlying data intact. Color, density and seed affect the exported artwork.
 
-The studio’s RGB files are synthetic art, with an invented subject and arbitrary 1 mm spacing for illustration. They use modality OT, RGB Secondary Capture, explicit VR little endian and interleaved unsigned 8-bit pixels. Each artwork has its own coordinate frame. The X series has column direction −Y and row direction −Z. Y uses +X and −Z. Z uses +X and +Y. All three stack in ascending axis order. Coordinates refer to sample centers. No medical images or patient data were used.
+The studio’s RGB files are synthetic art, with an invented subject and arbitrary 0.6 mm spacing for illustration. They use modality OT, RGB Secondary Capture, explicit VR little endian and interleaved unsigned 8-bit pixels. Each artwork has its own coordinate frame. The X series has column direction −Y and row direction −Z. Y uses +X and −Z. Z uses +X and +Y. All three stack in ascending axis order. Coordinates refer to sample centers. No medical images or patient data were used.
 
 ## Rebuild and check
 
@@ -67,10 +67,10 @@ bun match.js
 python verify.py
 ```
 
-The Python verification uses numpy and pydicom. It decodes every instance, checks identifiers, positions and spacing, and compares three reconstructions of Interference. The browser comparison reads three slices per series and compares all RGB bytes to the DICOM export. Collection generation assigns new UIDs each time.
+The Python verification uses numpy and pydicom. It decodes every instance, checks identifiers, positions and spacing, and compares three reconstructions of Interference. The browser comparison reads three slices per series and checks pixel agreement with the DICOM export at corresponding locations, allowing for antialiasing at boundaries. Collection generation assigns new UIDs each time.
 
 To regenerate the study index after editing the geometry, run `bun plates.js`, then `bun run build` and `bun preview.js`. The thumbnails and their chosen layer numbers are cached in plates.json. Open `index.html#atlas` to start at the board.
 
 Run `bun curate.js` with ImageMagick installed to rebuild the viewer thumbnails and opening slices from the choices in editions.js, then rebuild both HTML files. Set `DICOM_DIR` to an empty directory when running `bun scan-tests.js` to save all 2,724 generated instances.
 
-Run `bun color-picks.js` to rebuild colors.json with ImageMagick. The color test verifies every slice on all three axes against the original studio. Set `DICOM_DIR` to write the eight volumes to disk.
+Run `bun color-picks.js` to rebuild colors.json with ImageMagick. The color test checks every decoded cube against the sampled RGB bytes and tests orientation on every slice along all three axes. Set `DICOM_DIR` to write the eight volumes to disk.

@@ -1,10 +1,10 @@
 import { colorVolume } from "./dicom";
-import { makeStudy, makeData } from "./imaging";
+import { makeStudy } from "./imaging";
 onmessage = ({ data }) => {
   try {
     const studies =
       data.mod === "RGB"
-        ? [{ frames: [colorVolume(data, makeData(data))] }]
+        ? [{ frames: [colorVolume(data)] }]
         : makeStudy(data);
     postMessage(
       { studies },

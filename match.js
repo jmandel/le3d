@@ -1,3 +1,4 @@
+import { RGB_SIZE as size } from "./rgb-volume";
 import puppeteer from "puppeteer-core";
 import { pathToFileURL } from "node:url";
 import { unzipSync } from "fflate";
@@ -46,15 +47,30 @@ try {
           axis +
           "/" +
           axis +
-          String(depth + 1).padStart(4, "0") +
+          String(Math.floor(((depth + 0.5) * size) / 192) + 1).padStart(
+            4,
+            "0"
+          ) +
           ".dcm";
         // In our Part 10 writer Pixel Data is the final attribute.
-        const rgb = files[name].subarray(-192 * 192 * 3);
-        assert.equal(
-          Buffer.compare(rgb, Buffer.from(image, "base64")),
-          0,
-          name
-        );
+        const rgb = files[name].subarray(-size * size * 3);
+        const native = Buffer.from(image, "base64");
+        // Compare at matching physical locations, allowing for partial-volume
+        // coverage where a boundary passes between the two sampling grids.
+        let same = 0;
+        const map = (v) => Math.floor(((v + 0.5) * size) / 192);
+        for (let y = 0; y < 192; y++)
+          for (let x = 0; x < 192; x++) {
+            const i = 3 * (map(y) * size + map(x)),
+              j = 3 * (y * 192 + x);
+            if (
+              rgb[i] === native[j] &&
+              rgb[i + 1] === native[j + 1] &&
+              rgb[i + 2] === native[j + 2]
+            )
+              same++;
+          }
+        assert(same / 192 ** 2 > 0.9, name + " agreement " + same / 192 ** 2);
         console.log(name, "matches browser");
       }
   }

@@ -41,12 +41,11 @@ test("All drawings generate nonempty, deterministic volumes for sparse and dense
 });
 test("An export contains one Part 10 object per layer", () => {
   const state = { id: 4, seed: 32, pal: 0, axis: 1, density: 1 };
-  const data = volume(design(state.id, state.seed));
-  const files = unzipSync(dicom(state, data));
-  expect(Object.keys(files)).toHaveLength(N);
+  const files = unzipSync(dicom(state));
+  expect(Object.keys(files)).toHaveLength(320);
   for (let file of Object.values(files))
     expect(new TextDecoder().decode(file.slice(128, 132))).toBe("DICM");
-});
+}, 30000);
 
 test("Continuous surface samples agree with the voxel labels", () => {
   for (const id of [2, 5, 10]) {

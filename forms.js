@@ -355,9 +355,15 @@ export function design(id, seed, density = 1) {
 // Store one palette index per voxel. Zero means paper.
 // When building a surface, also keep the continuous value on either side
 // of the boundary. Slices and DICOM use only the original discrete labels.
-export function volume({ shapes, field }, n = N, signal = null) {
+export function volume(
+  { shapes, field },
+  n = N,
+  signal = null,
+  z0 = 0,
+  z1 = n
+) {
   const nn = n * n,
-    out = new Uint8Array(n ** 3),
+    out = new Uint8Array(nn * (z1 - z0)),
     axis = Float64Array.from({ length: n }, (_, i) => (i + 0.5) / n);
   function bounds(a, b, r = 0) {
     return [
@@ -368,9 +374,13 @@ export function volume({ shapes, field }, n = N, signal = null) {
   for (const { a, b, s, t, c } of shapes) {
     if (t === 2) {
       const [[l, h], [u, v], [f, g]] = a.map((x, i) => bounds(x, x, b[i] / 2));
-      for (let z = f; z <= g; z++)
+      for (let z = Math.max(z0, f); z <= g && z < z1; z++)
         for (let y = u; y <= v; y++)
-          out.fill(c + 1, z * nn + y * n + l, z * nn + y * n + h + 1);
+          out.fill(
+            c + 1,
+            (z - z0) * nn + y * n + l,
+            (z - z0) * nn + y * n + h + 1
+          );
       continue;
     }
     let [x, y, z] = a,
@@ -384,7 +394,7 @@ export function volume({ shapes, field }, n = N, signal = null) {
       let [l, h] = span(x, dx),
         [u, v] = span(y, dy),
         [f, g] = span(z, dz);
-      for (let k = f; k <= g; k++)
+      for (let k = Math.max(z0, f); k <= g && k < z1; k++)
         for (let m = u; m <= v; m++) {
           let Y = axis[m] - y,
             Z = axis[k] - z;
@@ -394,7 +404,7 @@ export function volume({ shapes, field }, n = N, signal = null) {
                 ? Math.min(1, Math.max(0, (X * dx + Y * dy + Z * dz) / len))
                 : 0;
             if ((X - dx * w) ** 2 + (Y - dy * w) ** 2 + (Z - dz * w) ** 2 <= r)
-              out[k * nn + m * n + i] = c + 1;
+              out[(k - z0) * nn + m * n + i] = c + 1;
           }
         }
     }
@@ -403,7 +413,7 @@ export function volume({ shapes, field }, n = N, signal = null) {
   const { lumps, freq, p, k, holes, layers } = field;
   if (signal) signal.fill(-1);
   if (lumps) {
-    let d = new Float32Array(n ** 3);
+    let d = new Float32Array(out.length);
     for (const col of [...new Set(lumps.map((l) => l[4]))].sort()) {
       d.fill(0);
       for (let [a, b, c, r, label] of lumps) {
@@ -411,12 +421,12 @@ export function volume({ shapes, field }, n = N, signal = null) {
         let [l, h] = bounds(a, a, 2 * r),
           [u, v] = bounds(b, b, 2 * r),
           [f, g] = bounds(c, c, 2 * r);
-        for (let z = f; z <= g; z++)
+        for (let z = Math.max(z0, f); z <= g && z < z1; z++)
           for (let y = u; y <= v; y++) {
             let w = (axis[y] - b) ** 2 + (axis[z] - c) ** 2;
             for (let x = l; x <= h; x++) {
               let t = 1 - ((axis[x] - a) ** 2 + w) / (4 * r * r);
-              if (t > 0) d[z * nn + y * n + x] += t * t * t;
+              if (t > 0) d[(z - z0) * nn + y * n + x] += t * t * t;
             }
           }
       }
@@ -436,11 +446,37 @@ export function volume({ shapes, field }, n = N, signal = null) {
       sz = w.map(sin),
       cz = w.map(cos);
     let edge = Math.floor(0.065 * n);
+    if (holes && !signal) {
+      // Each cylindrical cut depends on just two coordinates. Rasterize its
+      // footprint once instead of testing every hole at every subvoxel.
+      const masks = Array.from({ length: 3 }, () => new Uint8Array(nn));
+      for (const [dir, u, v, r] of holes) {
+        const [l, h] = bounds(u, u, r),
+          [f, g] = bounds(v, v, r);
+        for (let j = f; j <= g; j++)
+          for (let i = l; i <= h; i++)
+            if ((axis[i] - u) ** 2 + (axis[j] - v) ** 2 < r * r)
+              masks[dir][j * n + i] = 1;
+      }
+      const [yz, xz, xy] = masks;
+      for (let z = Math.max(z0, edge); z < n - edge && z < z1; z++) {
+        const h = axis[z] * layers;
+        if (h % 1 < 0.22) continue;
+        const ink = 1 + (Math.floor(h) % 5);
+        for (let y = edge; y < n - edge; y++) {
+          if (yz[z * n + y]) continue;
+          const start = (z - z0) * nn + y * n;
+          for (let x = edge; x < n - edge; x++)
+            if (!xz[z * n + x] && !xy[y * n + x]) out[start + x] = ink;
+        }
+      }
+      return out;
+    }
     if (signal) signal.fill(freq ? -freq / (2 * n) : -0.5 / n);
-    for (let z = edge; z < n - edge; z++)
+    for (let z = Math.max(z0, edge); z < n - edge && z < z1; z++)
       for (let y = edge; y < n - edge; y++)
         for (let x = edge; x < n - edge; x++) {
-          let i = z * nn + y * n + x;
+          let i = (z - z0) * nn + y * n + x;
           if (freq) {
             const value =
               0.26 - abs(sx[x] * cy[y] + sy[y] * cz[z] + sz[z] * cx[x]);
@@ -451,27 +487,17 @@ export function volume({ shapes, field }, n = N, signal = null) {
               b = axis[y],
               c = axis[z],
               h = c * layers;
-            if (!signal && h % 1 < 0.22) continue;
             let margin = Math.min((h % 1) - 0.22, 1 - (h % 1)) / layers;
-            let carved = false;
             for (let j = 0; j < holes.length; j++) {
               let hole = holes[j],
                 dir = hole[0];
               const distance2 =
                 ((dir === 0 ? b : a) - hole[1]) ** 2 +
                 ((dir === 2 ? b : c) - hole[2]) ** 2;
-              if (signal)
-                margin = Math.min(margin, Math.sqrt(distance2) - hole[3]);
-              else if (distance2 < hole[3] ** 2) {
-                carved = true;
-                break;
-              }
+              margin = Math.min(margin, Math.sqrt(distance2) - hole[3]);
             }
-            if (signal) {
-              signal[i] = margin;
-              carved = margin < 0;
-            }
-            if (!carved) out[i] = 1 + (Math.floor(h) % 5);
+            signal[i] = margin;
+            if (margin >= 0) out[i] = 1 + (Math.floor(h) % 5);
           }
         }
   }

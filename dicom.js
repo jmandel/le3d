@@ -1,7 +1,8 @@
 // Experimental RGB Secondary Capture. Single frames for the studio and true color volumes for the viewer.
 // The surrounding ZIP compresses the files for transport.
 import { zipSync } from "fflate";
-import { N, rgb, section, orientation, works, palettes } from "./forms";
+import { colorSlice, rgbPixels, RGB_SIZE as N } from "./rgb-volume";
+import { orientation, works, palettes } from "./forms";
 const bytes = (s) => new TextEncoder().encode(s);
 function u16(value) {
   return Uint8Array.of(value, value >> 8);
@@ -68,11 +69,17 @@ function sequence(id, ...items) {
 export function colorVolume(s, data) {
   return series({ ...s, axis: 2 }, data, study(), true);
 }
-export function series(s, data, details = study(), multi = false) {
+export function series(
+  s,
+  data = rgbPixels(s),
+  details = study(),
+  multi = false
+) {
   const { id, axis, pal, seed, density } = s;
   const { studyId, frameId, date, time } = details,
     seriesId = uid();
-  const colors = [0xffffff, ...rgb(pal)];
+  if (data.length !== N ** 3 * 3)
+    throw Error("Expected an interleaved RGB cube");
   const name = works[id][0],
     a = "XYZ"[axis];
   const desc =
@@ -86,25 +93,19 @@ export function series(s, data, details = study(), multi = false) {
     " / " +
     density;
   const files = {};
-  const stack = multi ? new Uint8Array(3 * N * N * N) : null;
+  // 0.6 mm voxels spanning the same -0.5 to 191.5 mm extent as the scans.
+  const position = (i) => (6 * i - 2) / 10;
+  const start = position(0),
+    end = position(N - 1);
   for (let i = 0; i < N; i++) {
-    const labels = section(data, axis, i),
-      pixels = new Uint8Array(3 * N * N);
-    for (let j = 0; j < labels.length; j++) {
-      let col = colors[labels[j]];
-      pixels[3 * j] = col >> 16;
-      pixels[3 * j + 1] = col >> 8;
-      pixels[3 * j + 2] = col;
-    }
-    if (multi) {
-      stack.set(pixels, i * 3 * N * N);
-      if (i < N - 1) continue;
-    }
+    const pixels = multi
+      ? data
+      : colorSlice({ pixels: data, count: N }, axis, i).pixels;
     const instance = uid();
-    let origin = [
-      [i, N - 1, N - 1],
-      [0, i, N - 1],
-      [0, 0, i],
+    const origin = [
+      [position(i), end, end],
+      [start, position(i), end],
+      [start, start, position(i)],
     ][axis];
     const entries = [
       [0x00080008, "CS", "DERIVED\\SECONDARY"],
@@ -127,14 +128,14 @@ export function series(s, data, details = study(), multi = false) {
       [
         0x00082111,
         "ST",
-        "Procedural geometry sampled at voxel centers. Synthetic artwork only.",
+        "Procedural geometry sampled eight times per voxel. Synthetic artwork only.",
       ],
       [0x00100010, "PN", "Synthetic^SectionStudies"],
       [0x00100020, "LO", "SECTIONS-ART-001"],
       [0x00100030, "DA", ""],
       [0x00100040, "CS", ""],
-      [0x00180050, "DS", "1"],
-      [0x00180088, "DS", "1"],
+      [0x00180050, "DS", "0.6"],
+      [0x00180088, "DS", "0.6"],
       [0x00181016, "LO", "Section Studies"],
       [0x00181020, "LO", "1.0"],
       [0x0020000d, "UI", studyId],
@@ -151,7 +152,7 @@ export function series(s, data, details = study(), multi = false) {
       [0x00280006, "US", 0],
       [0x00280010, "US", N],
       [0x00280011, "US", N],
-      [0x00280030, "DS", "1\\1"],
+      [0x00280030, "DS", "0.6\\0.6"],
       [0x00280100, "US", 8],
       [0x00280101, "US", 8],
       [0x00280102, "US", 7],
@@ -179,17 +180,19 @@ export function series(s, data, details = study(), multi = false) {
         sequence(0x52009229, [
           sequence(0x00209116, [[0x00200037, "DS", orientation[2].join("\\")]]),
           sequence(0x00289110, [
-            [0x00180050, "DS", "1"],
-            [0x00280030, "DS", "1\\1"],
+            [0x00180050, "DS", "0.6"],
+            [0x00280030, "DS", "0.6\\0.6"],
           ]),
         ]),
         sequence(
           0x52009230,
           ...Array.from({ length: N }, (_, z) => [
-            sequence(0x00209113, [[0x00200032, "DS", [0, 0, z].join("\\")]]),
+            sequence(0x00209113, [
+              [0x00200032, "DS", [start, start, position(z)].join("\\")],
+            ]),
           ])
         ),
-        [0x7fe00010, "OB", stack]
+        [0x7fe00010, "OB", data]
       );
       return part10(
         sop,
@@ -223,6 +226,10 @@ export function part10(sop, instance, entries) {
     bytes("DICM"),
     tag(0x00020000, "UL", meta.length),
     meta,
-    ...entries.map((e) => tag(...e))
+    ...entries.flatMap(([id, vr, value]) =>
+      id === 0x7fe00010 && value.length % 2 === 0
+        ? [u16(0x7fe0), u16(0x10), bytes(vr), u16(0), u32(value.length), value]
+        : [tag(id, vr, value)]
+    )
   );
 }

@@ -1,13 +1,14 @@
 // Synthetic instruments. The five inks stand for five fictional materials.
 // Intensities are illustrative, not estimates for any tissue or scanner.
-import { N, volume, design, works, orientation } from "./forms";
+import { N as EXTENT, volume, design, works, orientation } from "./forms";
 import { study, uid, part10 } from "./dicom";
+const N = EXTENT * 2;
 export const modalities = ["XR", "MR", "CT"];
 export function recipe(id, seed, axis, depth = 96, density = 1, turn = 0) {
   return { id, seed, axis, depth, density, turn, name: works[id][0] };
 }
 export function makeData(o) {
-  return volume(design(o.id, o.seed, o.density));
+  return volume(design(o.id, o.seed, o.density), N);
 }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function noise(seed) {
@@ -22,7 +23,7 @@ function noise(seed) {
 export function specs(mod, o) {
   if (mod === "XR")
     return [
-      { label: "Projection", count: 3, size: 320, window: 3900, level: 1920 },
+      { label: "Projection", count: 3, size: 640, window: 3900, level: 1920 },
     ];
   if (mod === "CT")
     return [
@@ -78,7 +79,7 @@ function basis(ax) {
 function radiograph(data, o, idx) {
   // Bilinear parallel-beam splat. Integrate positive material attenuation
   // along the ray, then compress detector response with 1-exp(-optical depth).
-  const n = 320,
+  const n = 640,
     a = new Float32Array(n * n),
     [origin, u, v, w] = basis(o.axis);
   const angle = ((o.turn + [0, 37, 90][idx]) * Math.PI) / 180,
@@ -122,6 +123,7 @@ function radiograph(data, o, idx) {
 // Rotate the object in scanner space. The DICOM frame remains fixed.
 // Interpolate signal, since palette slot numbers have no scalar meaning.
 export function slab(o, data, step, index, signal) {
+  step *= 2; // Two voxel samples per simulated millimeter.
   const [base, u, v, w] = basis(o.axis);
   const a = new Float32Array(size);
   const [pitch, yaw, scale] = o.tilt || [0, 0, 1];
@@ -183,8 +185,8 @@ export function pixels(mod, o, data, spec, index) {
       if (value > (mr ? 0 : ct[0])) {
         const t = index * step;
         pattern =
-          Math.sin(x * 0.092 + Math.cos(y * 0.074 + t * 0.071) * 2) +
-          0.75 * Math.cos(y * 0.15 - t * 0.08 + Math.sin(x * 0.2));
+          Math.sin(x * 0.046 + Math.cos(y * 0.037 + t * 0.071) * 2) +
+          0.75 * Math.cos(y * 0.075 - t * 0.08 + Math.sin(x * 0.1));
       }
       a[i] = mr
         ? value * (1 + pattern * (te > 50 ? 0.155 : -0.11))
@@ -231,9 +233,9 @@ export function makeStudy(o, session = study()) {
         px = pixels(mod, o, data, spec, i);
       const d = step * i + (step - 1) / 2;
       const pos = [
-        [d, N - 1, N - 1],
-        [0, d, N - 1],
-        [0, 0, d],
+        [d, EXTENT - 0.75, EXTENT - 0.75],
+        [-0.25, d, EXTENT - 0.75],
+        [-0.25, -0.25, d],
       ][axis];
       const angle = o.turn + [0, 37, 90][i];
       const group = xr
@@ -317,7 +319,7 @@ export function makeStudy(o, session = study()) {
           [0x00200037, "DS", orientation[axis].join("\\")],
           [0x00200052, "UI", frameId],
           [0x00201040, "LO", ""],
-          [0x00280030, "DS", "1\\1"]
+          [0x00280030, "DS", "0.5\\0.5"]
         );
       if (mr)
         entries.push(

@@ -7,7 +7,7 @@ const library = CATALOG,
   $ = (id) => document.getElementById(id);
 const modalities = Object.keys(library);
 const descriptions = {
-  RGB: "8 full-color cubes · Choose X, Y or Z to cut through the original artwork. Each file holds all 192 layers.",
+  RGB: "8 full-color cubes · Choose X, Y or Z to cut through the original artwork. Each file holds all 320 layers.",
   XR: "12 XR studies · Three angles per cube. Overlapping forms accumulate brightness.",
   MR: "12 MR studies · Switch between T1 and T2 at the same position in a 64-slice stack.",
   CT: "12 CT studies · Scroll through 96 density slices or narrow the window to see subtle changes.",
@@ -168,6 +168,8 @@ function pickSeries(i, first = false) {
         ? cube
           ? Math.floor(cube.count / 2)
           : 0
+        : cube
+        ? Math.floor(((active.depth + 0.5) * cube.count) / 192)
         : active.depth
       : index,
     true
@@ -541,7 +543,7 @@ $("materials").onclick = () => {
           "</td></tr>"
       )
       .join("") +
-    "</table><p>Each slice averages two layers for CT or three for MR. Texture, blur and noise vary the final pixels. MR also simulates uneven coil sensitivity.</p>";
+    "</table><p>Each slice averages four layers for CT or six for MR. Texture, blur and noise vary the final pixels. MR also simulates uneven coil sensitivity.</p>";
   $("body").append(text, grid, note, details);
 };
 

@@ -3,7 +3,7 @@ import { parseView, shareView } from "./share";
 import { atlas } from "./atlas";
 import { works, design, volume, N, section, rgb, palettes, pad } from "./forms";
 import { studio, fallback } from "./scene";
-import { dicom } from "./dicom";
+import { RGB_SIZE } from "./rgb-volume";
 const $ = (id) => document.getElementById(id),
   all = (s) => [...document.querySelectorAll(s)];
 const paths = {
@@ -607,10 +607,34 @@ $("download").onclick = () => {
     $("dialog").close();
   };
   $("inside").append(png);
-  add("All 192 slices along " + "XYZ"[s.axis] + " · DICOM ZIP", () => {
-    const bytes = dicom(s, data);
-    save(new Blob([bytes], { type: "application/zip" }), filename + ".zip");
-  });
+  const zip = document.createElement("button");
+  zip.textContent =
+    "All " + RGB_SIZE + " slices along " + "XYZ"[s.axis] + " · DICOM ZIP";
+  zip.onclick = () => {
+    const url = URL.createObjectURL(
+      new Blob([EXPORT_WORKER], { type: "text/javascript" })
+    );
+    const worker = new Worker(url);
+    const cleanup = () => {
+      worker.terminate();
+      URL.revokeObjectURL(url);
+      $("dialog").removeEventListener("close", cleanup);
+    };
+    $("dialog").addEventListener("close", cleanup);
+    zip.disabled = true;
+    zip.textContent = "Sampling " + RGB_SIZE + " slices… Close to cancel";
+    worker.onmessage = ({ data }) => {
+      save(new Blob([data], { type: "application/zip" }), filename + ".zip");
+      $("dialog").close();
+    };
+    worker.onerror = () => {
+      cleanup();
+      zip.textContent = "DICOM export failed · Retry";
+      zip.disabled = false;
+    };
+    worker.postMessage(s);
+  };
+  $("inside").append(zip);
   $("inside").insertAdjacentHTML(
     "beforeend",
     "<p>Synthetic art only. DICOM exports contain single-frame RGB Secondary Capture images of the full volume, independent of slab thickness, camera angle and clipping.</p>"

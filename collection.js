@@ -1,4 +1,5 @@
-import { works, design, volume, pad } from "./forms";
+import { works, pad } from "./forms";
+import { rgbPixels } from "./rgb-volume";
 import { series, study } from "./dicom";
 import { zipSync } from "fflate";
 import { mkdirSync } from "node:fs";
@@ -11,7 +12,7 @@ for (const [id, axes] of [
   [6, [2]],
 ]) {
   const [name, , seed, pal] = works[id],
-    data = volume(design(id, seed)),
+    data = rgbPixels({ id, seed, pal, density: 1 }),
     details = study();
   for (let axis of axes) {
     const folder =
