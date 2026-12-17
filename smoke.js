@@ -39,6 +39,7 @@ try {
   }
   await p.click("#share");
   await p.waitForSelector("#save-png:enabled");
+  assert.equal(await p.$eval("#image", (el) => el.width), 1536);
   const link = await p.$eval(".link-line input", (el) => el.value);
   assert.ok(link.startsWith("https://joshuamandel.com/le3d/#v1="));
   assert.ok(await p.$eval("#snapshot", (el) => el.width === el.height * 2));
@@ -59,6 +60,7 @@ try {
   await p.keyboard.press("ArrowUp");
   await p.click("#share-flat");
   await p.waitForSelector("#save-png:enabled");
+  assert.equal(await p.$eval("#image", (el) => el.width), 1536);
   assert.ok(await p.$eval("#snapshot", (el) => el.width === el.height));
   await p.click("#close");
   await p.keyboard.press("Escape");

@@ -17,6 +17,7 @@ const js = await bundle("app.js", {
     ? text("plates.json")
     : '{"thumbs":[],"plates":[]}',
   EMBEDDED_WORKER: JSON.stringify(worker),
+  SECTION_WORKER: JSON.stringify(await bundle("fine-worker.js")),
 });
 const license = ["three", "fflate"]
   .map((pkg) => text("node_modules/" + pkg + "/LICENSE"))

@@ -1,3 +1,4 @@
+import { renderSection } from "./fine";
 import { parseView, shareView } from "./share";
 import { atlas } from "./atlas";
 import { works, design, volume, N, section, rgb, palettes, pad } from "./forms";
@@ -122,13 +123,81 @@ function draw() {
       cut: s.cut && s.mode !== 2,
     });
 }
+// Keep a native raster for immediate scrubbing and DICOM comparisons.
+// A worker replaces it with a supersampled drawing when the controls settle.
+const native = document.createElement("canvas");
+native.width = native.height = N;
+let detailJob,
+  detailTimer,
+  sectionKey,
+  finishDetail,
+  ready = Promise.resolve();
+const sectionURL = URL.createObjectURL(
+  new Blob([SECTION_WORKER], { type: "text/javascript" })
+);
+function cancelDetail() {
+  clearTimeout(detailTimer);
+  detailJob?.terminate();
+  detailJob = null;
+  finishDetail?.();
+  sectionKey = null;
+}
+function refine() {
+  const current = [
+    s.id,
+    s.seed,
+    s.density,
+    s.pal,
+    s.axis,
+    s.mode,
+    s.depth,
+  ].join("/");
+  if (current === sectionKey) return;
+  cancelDetail();
+  sectionKey = current;
+  const out = $("image");
+  out.width = out.height = N;
+  out.getContext("2d").drawImage(native, 0, 0);
+  out.setAttribute("aria-busy", "true");
+  const state = { ...s };
+  ready = new Promise((resolve) => {
+    finishDetail = resolve;
+  });
+  function complete(bytes) {
+    if (current !== sectionKey) return;
+    const side = Math.sqrt(bytes.length / 4);
+    out.width = out.height = side;
+    out.getContext("2d").putImageData(new ImageData(bytes, side, side), 0, 0);
+    detailJob?.terminate();
+    detailJob = null;
+    out.removeAttribute("aria-busy");
+    finishDetail();
+  }
+  detailTimer = setTimeout(
+    () => {
+      try {
+        const task = (detailJob = new Worker(sectionURL));
+        task.onmessage = (e) => {
+          if (task === detailJob) complete(e.data);
+        };
+        task.onerror = (e) => {
+          e.preventDefault();
+          if (task === detailJob) complete(renderSection(model, state));
+        };
+        task.postMessage(state);
+      } catch {
+        complete(renderSection(model, state));
+      }
+    },
+    s.play ? 125 : 35
+  );
+}
 function flat() {
   if (!data) return;
   let a = "XYZ"[s.axis],
     depth = s.mode === 2 ? 0 : s.depth;
   let labels = section(data, s.axis, depth, [1, 15, N * 2][s.mode]);
-  let out = $("image"),
-    ctx = out.getContext("2d"),
+  let ctx = native.getContext("2d"),
     im = ctx.createImageData(N, N);
   let colors = [0xffffff, ...rgb(s.pal)];
   for (let i = 0; i < N * N; i++) {
@@ -140,6 +209,7 @@ function flat() {
     im.data[j + 3] = 255;
   }
   ctx.putImageData(im, 0, 0);
+  refine();
   $("tag").textContent =
     a +
     "   /   " +
@@ -186,6 +256,7 @@ function paint() {
 let job;
 const workerSource = EMBEDDED_WORKER;
 function build() {
+  cancelDetail();
   sync();
   job?.terminate();
   loading = true;
@@ -525,9 +596,17 @@ $("download").onclick = () => {
   add("3D drawing · PNG", () =>
     $("cube").toBlob((b) => save(b, filename + "-cube.png"))
   );
-  add("Current flat view · PNG", () =>
-    $("image").toBlob((b) => save(b, filename + "-section.png"))
-  );
+  const png = document.createElement("button");
+  png.textContent = "Current flat view · PNG";
+  png.onclick = async () => {
+    png.disabled = true;
+    png.textContent = "Preparing PNG…";
+    await ready;
+    if (!png.isConnected || !$("dialog").open) return;
+    $("image").toBlob((b) => save(b, filename + "-section.png"));
+    $("dialog").close();
+  };
+  $("inside").append(png);
   add("All 192 slices along " + "XYZ"[s.axis] + " · DICOM ZIP", () => {
     const bytes = dicom(s, data);
     save(new Blob([bytes], { type: "application/zip" }), filename + ".zip");
@@ -543,7 +622,16 @@ $("download").onclick = () => {
     );
   }
 };
-$("share").onclick = $("share-flat").onclick = () => shareView(s, popup, save);
+$("share").onclick = $("share-flat").onclick = async () => {
+  if ($("image").hasAttribute("aria-busy")) {
+    popup("Share · " + works[s.id][0], "<p>Preparing image…</p>");
+    const pending = ready;
+    await pending;
+    if (pending !== ready || !$("dialog").open) return;
+    $("dialog").close();
+  }
+  shareView(s, popup, save);
+};
 function openLocation() {
   const { id = 0, large = false, ...settings } = parseView(location.hash) ?? {};
   choose(id, settings);
@@ -552,9 +640,13 @@ function openLocation() {
 }
 openLocation();
 window.addEventListener("hashchange", openLocation);
-if (new URLSearchParams(location.search).has("render"))
+if (new URLSearchParams(location.search).has("render")) {
+  window.nativeSection = native;
+  window.sectionReady = () => ready;
   window.renderStudy = async (id, opts = {}) => {
     choose(id, opts);
     while (loading) await new Promise((r) => setTimeout(r, 25));
+    await ready;
     return $("cube").toDataURL();
   };
+}

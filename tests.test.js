@@ -96,3 +96,29 @@ test("Share links preserve drawing, camera and slice but freeze motion", () => {
   }
   expect(parseView("#atlas")).toBeUndefined();
 });
+
+import { sampler } from "./fine";
+test("Fine rendering agrees at native sample centers across every design, axis and mode", () => {
+  for (const [id, [name, , seed]] of works.entries()) {
+    const recipe = design(id, seed),
+      raw = volume(recipe);
+    for (let axis = 0; axis < 3; axis++)
+      for (let mode = 0; mode < 3; mode++) {
+        const sample = sampler(recipe, axis, 100, mode);
+        const flat = section(
+          raw,
+          axis,
+          mode === 2 ? 0 : 100,
+          [1, 15, N * 2][mode]
+        );
+        for (let i = 0; i < flat.length; i += 31) {
+          const label = sample(
+            ((i % N) + 0.5) / N,
+            (Math.floor(i / N) + 0.5) / N
+          );
+          if (label !== flat[i])
+            throw Error([name, axis, mode, i, label, flat[i]].join(" "));
+        }
+      }
+  }
+}, 20000);

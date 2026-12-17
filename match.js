@@ -30,8 +30,7 @@ try {
             const input = document.getElementById("depth");
             input.value = depth;
             input.dispatchEvent(new Event("input"));
-            const raw = document
-              .getElementById("image")
+            const raw = window.nativeSection
               .getContext("2d")
               .getImageData(0, 0, 192, 192).data;
             let text = "";

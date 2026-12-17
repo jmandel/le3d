@@ -44,12 +44,12 @@ try {
       async ({ id, cuts }) => {
         const result = [];
         await window.renderStudy(id, { show: false });
-        const copy = () => {
+        const copy = (selector = "#cube") => {
           const tmp = document.createElement("canvas");
           tmp.width = tmp.height = 340;
           tmp
             .getContext("2d")
-            .drawImage(document.querySelector("#cube"), 0, 0, 340, 340);
+            .drawImage(document.querySelector(selector), 0, 0, 340, 340);
           return tmp.toDataURL("image/webp", 0.94);
         };
         result.push(copy());
@@ -62,7 +62,8 @@ try {
           const slider = document.querySelector("#depth");
           slider.value = cuts[i];
           slider.dispatchEvent(new Event("input"));
-          result.push(document.querySelector("#image").toDataURL());
+          await window.sectionReady();
+          result.push(copy("#image"));
         }
         return result;
       },
